@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.0-preview.4 (UI work follows the design system)
+
+- Agent rule 20: before changing anything a person sees, read `DESIGN.md` and `PRODUCT.md`, use the installed design skill, stay inside the design system, and prove the result in a real browser (phone and desktop width, each state, keyboard, right-to-left) with screenshots in the pull request. The rule lives in `AGENTS.md`, so it also reaches Codex and cloud sessions, which do not load the plugin.
+- New hook `ui-guard` (PostToolUse): the first time a session edits a UI file (page, component, style, template or language file) in an enrolled project, the agent is reminded of rule 20 and told which design files exist. It fires on the file being edited, not on the words in the prompt. Once per session, never blocks.
+- New skill `ui`: read the design system, write `DESIGN.md` from what is already there when it is missing, design every state before code, build inside the system, prove it on a screen, hand over with screenshots. Forge does not copy `impeccable`, `ui-ux-pro-max` or `frontend-design`; it calls the one that is installed, and `DESIGN.md` wins where they disagree.
+- The reviewer and skill `review` get a design pass for UI changes. Missing screenshots are a must-fix finding ("not seen on a screen").
+- Standards S22 (design system and proof on a screen), a "Seen on a screen" row in the pull request template, and a fixed break in the standards table that hid S18 to S21 from the table.
+- `health` and `onboard check` point out UI code without a `DESIGN.md`. The prompt router's UI line now points to skill `ui`.
+- From 3.0.0-preview.3 fix-up: the scanner test no longer depends on the machine's global git ignore list, and the install command in the README is `./`.
+
 ## 3.0.0-preview.3 (the agent as senior engineer)
 
 - Agent rules 12 to 19: the agent decides technology by a fixed ladder and writes decision records, asks the owner only business questions, calls for a paid expert at high-stakes steps, keeps sessions small, gets an independent review, shows evidence and merge risk in every pull request, and takes standards from official sources.

@@ -1,6 +1,6 @@
 {
   "name": "forge",
-  "version": "3.0.0-preview.3",
+  "version": "3.0.0-preview.4",
   "private": true,
   "description": "Claude Code plugin: the agent as senior engineer for a non-developer owner. Decisions, evidence, independent review, safe defaults.",
   "type": "module",

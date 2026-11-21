@@ -82,7 +82,7 @@ function buildText(name, tags, controlIds, hasFrameworks, work = []) {
         lines.push('   Ingen rammeverk er valgt ennå; de velges i fase Krav.');
       }
     }
-    if (tags.includes('ui')) add('UI: last skills `ui-ux-pro-max` og `impeccable` før du skriver UI-kode.');
+    if (tags.includes('ui')) add(`UI (regel 20): skill \`${name}:ui\` FØR du skriver UI-kode. Les DESIGN.md og PRODUCT.md, bruk designskillen som er installert (impeccable, ui-ux-pro-max eller frontend-design), og vis skjermbilder fra en ekte nettleser.`);
     for (const w of work.filter((x) => x !== 'high-stakes').slice(0, MAX_WORK_LINES)) add(WORK_LINES[w](name));
     add(`Modell: følg \`${name}:model-router\`. Si fra én gang hvis økten står på feil modell.`);
     return lines.join('\n');

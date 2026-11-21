@@ -90,6 +90,7 @@ export function run(argv, { cwd = process.cwd() } = {}) {
   const kind = facts.size.codeFiles > 0 ? 'existing' : 'new';
   out.push('', `Project type: ${kind} (${facts.size.codeFiles} code file(s), ${facts.decisions} decision record(s)).`);
   if (!facts.rules.file || !facts.rules.current) out.push(`[fix] Agent rules are ${facts.rules.file ? 'an older version' : 'missing'}. Run /${name}:harden (it asks before changing anything).`);
+  if (facts.ui.files > 0 && !facts.ui.design) out.push(`[fix] No DESIGN.md, but ${facts.ui.files} UI file(s). Run /${name}:ui so the design that is already there gets written down (it asks the owner before saving).`);
   if (cmd === 'apply') {
     out.push('', 'Nothing was committed and no code was touched. Review with: git status');
     out.push(kind === 'existing'

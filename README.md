@@ -4,7 +4,7 @@ A Claude Code plugin that makes your AI agents work like a senior engineer for a
 
 You decide **what** to build and for whom. The agent decides **how**, writes down why, proves its work, gets an independent review, and stops for you (or a paid expert) at the steps that cannot be undone.
 
-> **Status: preview (3.0.0-preview.3).** Everything on this page is built and covered by automatic tests. It has not yet been used on a real project by the owner; that is the next step. Not built yet: hooks that hard-block an action (the guard hook reports and the agent must fix; CI is what blocks), and scheduled automatic clean-up. An agent acting as a senior engineer is not a senior engineer: Forge never calls anything "certified" or "compliant", and it tells you when a human expert is needed.
+> **Status: preview (3.0.0-preview.4).** Everything on this page is built and covered by automatic tests. It has not yet been used on a real project by the owner; that is the next step. Not built yet: hooks that hard-block an action (the guard hook reports and the agent must fix; CI is what blocks), and scheduled automatic clean-up. An agent acting as a senior engineer is not a senior engineer: Forge never calls anything "certified" or "compliant", and it tells you when a human expert is needed.
 
 ## What you get
 
@@ -31,6 +31,7 @@ You can type the command, or just say what you want in your own words (Norwegian
 | You want something built or changed | `/forge:grill` | Answer business questions |
 | The job is big | `/forge:spec` | Approve the spec |
 | Build one ticket | `/forge:build` | Nothing |
+| Anything a person sees: page, component, style, text | `/forge:ui` (also starts by itself when a UI file is edited) | Look at the screenshots; say yes to anything new in the design |
 | Set up or tighten the automatic checks | `/forge:checks` | Say yes to the development tools |
 | Independent check | `/forge:review` | Nothing |
 | Pull request with evidence and merge risk | `/forge:pr` | Try it in the product |
@@ -52,6 +53,7 @@ You can type the command, or just say what you want in your own words (Norwegian
 | Tests run, and are not skipped | CI test step; guard hook flags `.skip` and `.only` | Edit and CI |
 | Fast feedback | 10-minute limit in the CI template; `/forge:checks` finds and fixes slow tests | CI |
 | Nobody skips the commit checks | Claude Code deny rules for `--no-verify` and force-push (`harden`), guard hook | At the command |
+| UI follows the design system and is seen on a screen | Rule 20 in `AGENTS.md` (all tools); a UI hook reminds the agent the first time a session edits a page, component, style or language file (Claude Code); the reviewer's design pass. A reminder plus a review, not a wall: your eyes on the screenshots are the last check | Edit, review |
 | No secrets in git | Pre-commit scan and CI scan (`harden`) | Commit and CI |
 | Dependencies are known and updated | Lockfile install in CI, Dependabot (`onboard`) | CI, weekly |
 | Red checks cannot be merged | Branch protection on `main`. **You switch this on in GitHub; on a private repo it needs a paid plan.** Without it the merge skill refuses, which is a rule | Merge |
@@ -106,7 +108,7 @@ It only creates files that are missing (glossary, decision records folder, stand
 
 ### Which tool gets what
 
-| Tool | Skills, reviewer, hooks (routing and guard) | The 19 rules | Project files (glossary, decisions, standards, PR template) |
+| Tool | Skills, reviewer, hooks (routing and guard) | The 20 rules | Project files (glossary, decisions, standards, PR template) |
 | --- | --- | --- | --- |
 | Claude Code: terminal, desktop app (local), VS Code | Yes, after step 2 | Yes, after step 3 | Yes, after step 4 |
 | T3 Code running Claude Code | Yes, it starts the same Claude Code | Yes | Yes |

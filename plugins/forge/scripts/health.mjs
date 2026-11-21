@@ -20,6 +20,7 @@ export function report(f) {
   if (f.decisions > 0) say('ok', `${f.decisions} decision record(s) in docs/decisions/.`);
   else say('fix', 'No decision records in docs/decisions/: agents cannot see why things are the way they are.');
   say(f.standards ? 'ok' : 'fix', f.standards ? 'Written standards exist (docs/engineering/standards.md).' : 'No written standards (docs/engineering/standards.md): reviews have nothing to check against.');
+  if (f.ui.files > 0) say(f.ui.design ? 'ok' : 'fix', f.ui.design ? 'The design system is written down (DESIGN.md).' : `No DESIGN.md, but ${f.ui.files} UI file(s): agents have no design system to follow. Run /${name}:ui to write down the design that is already there.`);
   say(f.prTemplate ? 'ok' : 'fix', f.prTemplate ? 'Pull request template exists.' : 'No pull request template: evidence and merge risk are not asked for.');
 
   out.push('', 'Automatic checks');
