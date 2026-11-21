@@ -1,0 +1,18 @@
+#!/bin/sh
+# agent-secret-scan: installed by "harden apply". Stops commits that contain secrets.
+# Only skip it on purpose, and never let an agent do it: git commit --no-verify
+hooks_dir="$(git rev-parse --git-path hooks)"
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner || {
+    echo "Commit stopped: gitleaks found a possible secret (value hidden above)." >&2
+    exit 1
+  }
+fi
+
+if command -v node >/dev/null 2>&1; then
+  node "$hooks_dir/agent-secret-scan.mjs" --staged || exit 1
+else
+  echo "Warning: Node.js not found, built-in secret scan skipped. Install Node.js or gitleaks." >&2
+fi
+exit 0

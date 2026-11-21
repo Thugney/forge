@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0-preview.2 (agent safety baseline)
+
+- `plugins/forge/baseline/`: hardened Claude Code user settings (standard and strict), project settings, agent safety rules, `.gitignore` block, pre-commit hook and a gitleaks CI workflow. Checked against the official docs on 21 Nov 2026.
+- `scripts/harden.mjs`: `check` (read-only), `apply` (`--user`, `--strict`, `--no-ci`) and `keys` (authorized_keys audit). Never commits, untracks or prints secrets.
+- `scripts/secret-scan.mjs`: self-contained staged-changes scanner used by the pre-commit hook.
+- `/forge:harden` command. Spec: `specs/001-agent-hardening/spec.md`.
+
 ## 3.0.0-preview.1 (phase 1)
 
 - Removed the phase 0 probes.

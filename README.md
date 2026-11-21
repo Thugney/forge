@@ -2,7 +2,18 @@
 
 A Claude Code plugin that builds security, privacy and quality requirements into every piece of work, instead of leaving them to memory.
 
-> **Status: early preview (3.0.0-preview.1).** "Preview" means a version that is not ready for daily use yet. What works today, only in projects you enroll with `/forge:enroll`: a start-of-session summary, and routing of every prompt to the right skills, controls and model. What does not exist yet: the guards that block (secrets, missing row-level security, code before an approved plan, direct pushes to `main`) and the guided phase loop. They arrive in the next phases. See the [build plan](specs/000-design/spec.md) (Norwegian).
+> **Status: early preview (3.0.0-preview.2).** "Preview" means a version that is not ready for daily use yet. What works today, only in projects you enroll with `/forge:enroll`: a start-of-session summary, and routing of every prompt to the right skills, controls and model. What does not exist yet: the guards that block (secrets, missing row-level security, code before an approved plan, direct pushes to `main`) and the guided phase loop. They arrive in the next phases. See the [build plan](specs/000-design/spec.md) (Norwegian).
+
+## Agent safety baseline (works today, in any repo)
+
+A safe-by-default setup for your AI coding agents: privacy settings for Claude Code, rules every agent follows (no personal data in outbound requests, never show secrets), a pre-commit secret scan, a CI secret scan, and an `authorized_keys` audit.
+
+```sh
+node plugins/forge/scripts/harden.mjs check <repo>          # see what is missing, changes nothing
+node plugins/forge/scripts/harden.mjs apply --user <repo>   # fix it
+```
+
+What it changes and the trade-offs are explained in [plugins/forge/baseline/README.md](plugins/forge/baseline/README.md). Design: [spec 001](specs/001-agent-hardening/spec.md) (Norwegian).
 
 ## What it will do
 
