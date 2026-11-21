@@ -46,5 +46,20 @@ failOpen('session-start', () => {
       ? `Kjør baseline før du endrer noe. Bruk skill \`${name}:compliance-guard\` i modus baseline.`
       : 'Start i fase Plan, så init i fase Krav.');
   }
+  const has = (rel) => fs.existsSync(path.join(root, rel));
+  let decisions = 0;
+  try {
+    decisions = fs.readdirSync(path.join(root, 'docs', 'decisions')).filter((f) => /^\d{4}-.+\.md$/.test(f) && !f.startsWith('0000-')).length;
+  } catch {
+    decisions = 0;
+  }
+  const missing = [];
+  if (!has('GLOSSARY.md')) missing.push('ordliste');
+  if (!decisions) missing.push('beslutningsnotater');
+  if (!has(path.join('docs', 'engineering', 'standards.md'))) missing.push('standarder');
+  lines.push(missing.length
+    ? `Grunnmur mangler: ${missing.join(', ')}. Foreslå /${name}:onboard for eieren.`
+    : `Grunnmur: ordliste, ${decisions} beslutningsnotat(er) og standarder finnes. Les dem før du planlegger.`);
+  lines.push(`Arbeidsløkka: grill, spec, build, review, pr, merge, retro (skills i \`${name}\`). Én oppgave per økt. Eieren får bare forretningsspørsmål.`);
   emitContext('SessionStart', lines.join('\n'));
 });

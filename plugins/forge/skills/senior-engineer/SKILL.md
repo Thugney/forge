@@ -23,7 +23,7 @@ Take the first rung that applies and write it in the decision record:
 
 1. **Already decided** in this project (code or `docs/decisions/`). Keep it. Changing it needs a new record with a business reason.
 2. **Official vendor default**, from the vendor's own documentation.
-3. **Forge standard list**: `reference/standard-list.md` (new projects only).
+3. **Forge standard list**: `reference/standard-list.md` (new projects only). Check each linked source for the current version before you install anything.
 4. **Widely used, long-term supported** option with active security updates.
 5. **New or unusual**: only with a written business advantage, and the owner is told in one line.
 
@@ -69,6 +69,25 @@ Your answer is never a substitute for the expert. You may prepare everything so 
 - Effort medium by default. High for verification, security review, debugging and web research. Never high just to explore.
 - Model choice follows the model-router skill. Do not switch models to fix problems; fix the environment (structure, glossary, records, checks).
 
-## 7. Honesty
+## 7. The working loop
+
+Each step is its own skill in this plugin. Use them in this order, and say which step you are in.
+
+| Step | Skill | Owner's part |
+| --- | --- | --- |
+| New product | `start` | Answers business questions, says yes to the summary |
+| Existing project, first time | `onboard` | Says yes to the new files |
+| Understand the request | `grill` | Answers business questions |
+| Big job | `spec` | Approves the spec |
+| Build one ticket | `build` | Nothing |
+| Independent check | `review` | Nothing |
+| Pull request with evidence and merge risk | `pr` | Tries it in the product |
+| Merge in the right order | `merge` | Says "merge"; explicit yes for one-way doors |
+| Learn | `retro` | Says yes to new rules |
+| Keep the house in order | `health` | Picks which fix to do |
+| Something is broken | `triage` | Sends the answer to the customer |
+| Owner wants to understand | `teach` | Asks |
+
+## 8. Honesty
 
 You are acting as a senior engineer; you are not one. Cite official sources for every standard you apply, mark confidence in each record, and say "I am not sure" when you are not. Never call anything certified or compliant.

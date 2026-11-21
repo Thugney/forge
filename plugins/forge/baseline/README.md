@@ -16,6 +16,8 @@ node plugins/forge/scripts/harden.mjs apply ../CRM ../FlowClaw   # more repos, n
 
 Inside Claude Code with the plugin installed, `/forge:harden` runs the check and explains the result.
 
+The rules file ([agent-rules.md](agent-rules.md)) holds more than safety: rules 1 to 8 are privacy and secrets, 9 to 11 one-way doors, plain words and tidy code, and 12 to 19 make the agent act as the senior engineer (decides technology, writes decision records, asks only business questions, calls for experts, gets an independent review, shows evidence and merge risk). `check` tells you when a repo has an older version of the rules; `apply` updates them in place.
+
 `apply --user` changes your own Claude Code settings (`~/.claude/settings.json`, with a dated backup next to it) and your global `~/.claude/CLAUDE.md`. Without `--user`, only the repos you name are changed. Review with `git status` and `git diff`, then commit on a branch.
 
 ## Which tools it covers

@@ -1,0 +1,48 @@
+{
+  "_comment": "Arbeidsflyt-merker: hvilket steg i løkka meldingen handler om. Samme format som keywords.json. Justeres her, ikke i koden.",
+  "high-stakes": {
+    "prefix": ["betal", "payment", "vipps", "stripe", "kortbetaling", "kortnummer", "faktura", "invoice", "kasse", "kassa", "bokfør", "regnskap", "accounting", "juridisk", "legal", "advokat", "lawyer", "helseopplysning", "pasient", "patient", "lanser", "launch", "refusjon", "refund", "dpia", "biometri", "biometric"],
+    "exact": ["pos", "pci", "barn", "children", "health", "helse", "mva", "vat"],
+    "phrases": ["credit card", "go live", "gå i produksjon", "ekte kunder", "real customers", "ai act", "sensitive data", "sensitive personopplysninger", "første kunde", "first customer"]
+  },
+  "decision": {
+    "prefix": ["rammeverk", "framework", "arkitektur", "architecture", "teknologivalg", "techstack"],
+    "exact": ["stack"],
+    "phrases": ["hvilken database", "hvilket rammeverk", "hvilken teknologi", "hvilket språk", "which database", "which framework", "which language", "which stack", "tech stack", "hva skal vi bruke", "hva bør vi bruke", "what should we use", "velge teknologi", "bytte til", "switch to", "migrate to", "migrere til", "skal vi bruke", "should we use"]
+  },
+  "bug": {
+    "prefix": ["bug", "krasj", "crash", "ødelagt", "klage", "complain"],
+    "exact": ["feil", "feilen", "error", "errors", "broken"],
+    "phrases": ["virker ikke", "funker ikke", "fungerer ikke", "does not work", "doesn't work", "not working", "noe er galt", "something is wrong"]
+  },
+  "review": {
+    "prefix": ["review", "gjennomg", "kodegjennomgang"],
+    "exact": [],
+    "phrases": ["se over", "er dette trygt", "er det trygt", "is this safe", "is it safe", "er det ferdig", "er dette ferdig", "sjekk arbeidet", "check the work"]
+  },
+  "pr": {
+    "prefix": ["pull-request"],
+    "exact": ["pr", "prs", "pr-en", "pr-ene"],
+    "phrases": ["pull request"]
+  },
+  "merge": {
+    "prefix": ["merge", "merg", "flett"],
+    "exact": ["ship", "shippe"],
+    "phrases": ["slå sammen"]
+  },
+  "retro": {
+    "prefix": ["retro", "lærdom", "postmortem", "post-mortem"],
+    "exact": [],
+    "phrases": ["hva lærte vi", "what did we learn", "lessons learned", "hva gikk galt", "what went wrong"]
+  },
+  "health": {
+    "prefix": ["helsesjekk", "opprydd", "refaktor", "refactor", "duplis", "duplicat"],
+    "exact": [],
+    "phrases": ["teknisk gjeld", "technical debt", "tech debt", "rydd opp", "rydde opp", "clean up", "health check", "dead code", "død kode", "hvordan står det til med koden"]
+  },
+  "learn": {
+    "prefix": ["forklar", "explain"],
+    "exact": [],
+    "phrases": ["forstår ikke", "skjønner ikke", "don't understand", "do not understand", "hva betyr", "what does", "lær meg", "teach me"]
+  }
+}

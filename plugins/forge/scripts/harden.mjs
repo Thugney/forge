@@ -247,7 +247,8 @@ function auditUser(home, strict, apply) {
         say('done', `${label}: agent safety rules added or updated.`);
       } else say('ok', `${label} has the current agent safety rules.`);
     } else if (hasBlock(md, name)) {
-      say('ok', `${label} has the agent safety rules.`);
+      if (upsertBlock(md, readBaseline('agent-rules.md'), name) === md) say('ok', `${label} has the current agent rules.`);
+      else say('fix', `${label} has an older version of the agent rules. apply --user updates them in place.`);
     } else {
       say('fix', `${label} has no agent safety rules. Every ${tool} session reads this file.`);
     }
@@ -403,8 +404,11 @@ function auditRepo(repoArg, apply, noCi) {
       fs.writeFileSync(f, next);
       say('done', `${target}: agent safety rules added or updated.`);
     } else say('ok', `${target} has the current agent safety rules.`);
-  } else if (withBlock) say('ok', `${withBlock} has the agent safety rules.`);
-  else say('fix', `No agent safety rules in AGENTS.md or CLAUDE.md (would go in ${target}).`);
+  } else if (withBlock) {
+    const text = fs.readFileSync(path.join(root, withBlock), 'utf8');
+    if (upsertBlock(text, readBaseline('agent-rules.md'), name) === text) say('ok', `${withBlock} has the current agent rules.`);
+    else say('fix', `${withBlock} has an older version of the agent rules. apply updates them in place.`);
+  } else say('fix', `No agent safety rules in AGENTS.md or CLAUDE.md (would go in ${target}).`);
 
   // CI secret scan
   const wfDir = path.join(root, '.github', 'workflows');

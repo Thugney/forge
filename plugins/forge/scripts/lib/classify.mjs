@@ -5,13 +5,16 @@ import { fileURLToPath } from 'node:url';
 
 export const TAGS = ['ui', 'feature', 'personal-data', 'db-schema', 'api', 'auth', 'logging', 'third-party', 'ai', 'deps', 'infra'];
 
-let cache = null;
-function keywords() {
-  if (!cache) {
-    const file = path.join(path.dirname(fileURLToPath(import.meta.url)), 'keywords.json');
-    cache = JSON.parse(fs.readFileSync(file, 'utf8'));
+/** Steg i arbeidsløkka. Rekkefølgen er prioritet: det viktigste først. */
+export const WORK_TAGS = ['high-stakes', 'decision', 'bug', 'review', 'pr', 'merge', 'retro', 'health', 'learn'];
+
+const cache = {};
+function load(name) {
+  if (!cache[name]) {
+    const file = path.join(path.dirname(fileURLToPath(import.meta.url)), name);
+    cache[name] = JSON.parse(fs.readFileSync(file, 'utf8'));
   }
-  return cache;
+  return cache[name];
 }
 
 // Ord = bokstaver og tall (Unicode, så æøå virker), med bindestrek, punktum og skråstrek inni ord.
@@ -19,8 +22,7 @@ function tokenize(text) {
   return text.match(/[\p{L}\p{N}]+(?:[-./][\p{L}\p{N}]+)*/gu) || [];
 }
 
-/** Returnerer merkene (i fast rekkefølge) som meldingen treffer. */
-export function classify(prompt) {
+function match(prompt, tags, file) {
   if (typeof prompt !== 'string' || !prompt.trim()) return [];
   const text = prompt.toLowerCase().normalize('NFC');
   const tokens = tokenize(text);
@@ -28,9 +30,9 @@ export function classify(prompt) {
   // Delord i sammensatte ord (e-post, rull-ut) prøves også.
   for (const t of tokens) for (const p of t.split(/[-./]/)) if (p) words.add(p);
   const list = [...words];
-  const kw = keywords();
+  const kw = load(file);
   const hits = [];
-  for (const tag of TAGS) {
+  for (const tag of tags) {
     const def = kw[tag];
     if (!def) continue;
     const exact = new Set(def.exact || []);
@@ -41,4 +43,14 @@ export function classify(prompt) {
     if (hit) hits.push(tag);
   }
   return hits;
+}
+
+/** Returnerer merkene (i fast rekkefølge) som meldingen treffer. */
+export function classify(prompt) {
+  return match(prompt, TAGS, 'keywords.json');
+}
+
+/** Returnerer arbeidsflyt-merkene (i prioritert rekkefølge) som meldingen treffer. */
+export function classifyWork(prompt) {
+  return match(prompt, WORK_TAGS, 'workflow.json');
 }

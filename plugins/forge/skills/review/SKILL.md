@@ -1,0 +1,65 @@
+---
+name: review
+description: Independent review of a finished change before a pull request is opened or merged. Use when work is "done", when the owner asks for a review, a PR, a merge or "is this safe", and always before anything reaches real customers. Checks scope against the spec, the written standards, and security, then states the merge risk in plain words.
+argument-hint: "[branch, pull request number or nothing for the current changes]"
+---
+
+# review
+
+The owner does not read code. Trust comes from an independent reviewer, automatic checks and evidence. This is agent rules 17 and 18 in full.
+
+## 1. Who reviews
+
+Never review in the session that wrote the code: it is biased toward its own work. Start the plugin's `reviewer` subagent (fresh context, high effort) and give it only: the request or spec, the base branch, and this skill. If subagents are not available (for example in Codex), tell the owner to open a new session and ask it to "review the current changes with the Forge review rules".
+
+If you are the reviewer: you only read. You do not fix.
+
+## 2. Before the three passes
+
+1. Find the request: the spec, issue or the owner's message. No written request means the first finding is "no spec".
+2. `git diff <base>...HEAD` (base is usually `main`). Read every changed file fully, not only the diff lines.
+3. Read `GLOSSARY.md`, the records in `docs/decisions/` and `docs/engineering/standards.md`. If the standards file is missing, use `${CLAUDE_PLUGIN_ROOT}/templates/standards.md` and say that the project has none (suggest `/forge:onboard`).
+4. Run the automatic checks the project has (tests, type check, linter) and keep the real output. Never write "passed" without a command and its result.
+
+## 3. Pass 1: scope
+
+- Does the change do everything that was asked? List what is missing.
+- Does it do anything that was not asked (extra features, drive-by refactors, new dependencies)? List it. Extra scope is a finding even when the code is good.
+- Does every acceptance point in the spec have proof?
+
+## 4. Pass 2: standards
+
+Check against the written standards only, and cite the rule number (S5, T2). Also check: glossary words used in names, a decision record exists for any choice that is hard to undo, new behaviour has a test that checks it from outside the module, no copied logic, no dead code. Do not report taste.
+
+## 5. Pass 3: security
+
+Work through `checklists/security.md`: the four threat-model questions, then the checklist. For a change to an AI feature, also the AI section. In Claude Code you may also run the built-in `/security-review` and add its findings; it does not replace this pass.
+
+Stop and mark **Needs expert review** (agent rule 15) when the change touches payments or card data, cash register or bookkeeping rules, legal advice, sensitive personal data, the first real launch, or AI that talks to the public.
+
+## 6. Verdict (output format)
+
+Answer in the owner's language, plain words, technical terms explained once.
+
+```
+Verdict: READY | FIX FIRST | NEEDS EXPERT REVIEW
+
+Checks run: <command> -> <real result>   (or: could not run, because ...)
+
+Findings (most important first)
+1. [must fix | should fix | note] <file>:<line>: what is wrong, why it matters for the product, smallest fix. Rule: <S5 / OWASP A01 / spec point>
+...
+
+Merge risk
+- Door: two-way | one-way
+- If it is wrong: what breaks, for whom
+- How to undo:
+
+Not checked: ...
+```
+
+`must fix`: breaks the request, a security hole, data loss, or a broken automatic check. `should fix`: a standards rule. `note`: worth knowing. At most ten findings; if there are more, say so and give the ten that matter most.
+
+## 7. After the review
+
+The builder (not the reviewer) fixes `must fix` findings and runs the checks again, then opens the pull request with the repo's template (`.github/pull_request_template.md`, or `${CLAUDE_PLUGIN_ROOT}/templates/pull-request.md`), including every finding that was not fixed. If the same kind of finding has appeared before, run the `retro` skill.

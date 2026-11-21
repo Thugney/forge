@@ -1,0 +1,47 @@
+---
+name: pr
+description: Open or update a pull request that a non-developer can judge: what changed for the user, evidence that it works, and the merge risk in plain words. Use whenever a pull request is created or its description is written, and when the owner asks "is this ready" or "what is in this PR".
+argument-hint: "[branch or pull request number]"
+---
+
+# pr
+
+The owner decides from the pull request text, not from the code. So the text must be true, plain and complete. This is agent rule 18 in full.
+
+## 1. Before opening
+
+- The independent review is done (skill `review`) and its "must fix" findings are fixed.
+- The checks have been run **after the last change**. Old results do not count.
+- The branch holds one piece of work. Unrelated changes go in their own pull request.
+
+## 2. Write the body
+
+Use the repo's template (`.github/pull_request_template.md`). If there is none, use `${CLAUDE_PLUGIN_ROOT}/templates/pull-request.md`. Keep the headings the repo already has. Fill every part:
+
+1. **What changes for the user:** one or two sentences in glossary words. No file names.
+2. **Picture:** for a visible change, a before and after screenshot. For a change in structure, a small diagram or a before/after list of the parts.
+3. **Evidence:** the command and its real output, or a screenshot, for each acceptance point. Mark the source: ci, local run, simulator, code read. "Code read" alone is weak; say so.
+4. **Not tested:** what was not checked and why. Never leave this empty by habit.
+5. **Merge risk:**
+   - Door: two-way (a revert undoes it) or one-way (data is changed or deleted, money moves, messages are sent, login or access changes, a production setting changes).
+   - Blast radius: if this is wrong, who notices and how bad is it: nobody, one feature, every customer, or data and money.
+   - How to undo, step by step.
+6. **Needs expert review:** yes when it touches payments, login, how personal data is stored, legal content or public-facing AI (agent rules 9 and 15). Add the label if the repo has it and link the expert brief.
+7. **Review findings not fixed**, with the reason.
+8. **For the owner to try:** two or three steps in the product.
+
+Title: short, in the repo's convention. Never put secrets, personal data or real customer data in a pull request.
+
+## 3. What review the owner should give
+
+Say it in one line at the top of your message to the owner, from the merge risk:
+
+| Risk | What the owner does |
+| --- | --- |
+| Two-way door, small blast radius | Try the steps once. Fine to merge when the checks are green |
+| Two-way door, large blast radius | Try the steps, including one thing that should fail |
+| One-way door, any size | Try to break it. Read the "how to undo". Say an explicit yes. Expert first where rule 15 applies |
+
+## 4. After opening
+
+Watch the automatic checks. Red means not ready: fix the cause, never the check. Then skill `merge` when the owner says so.
