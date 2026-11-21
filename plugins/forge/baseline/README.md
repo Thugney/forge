@@ -18,6 +18,26 @@ Inside Claude Code with the plugin installed, `/forge:harden` runs the check and
 
 `apply --user` changes your own Claude Code settings (`~/.claude/settings.json`, with a dated backup next to it) and your global `~/.claude/CLAUDE.md`. Without `--user`, only the repos you name are changed. Review with `git status` and `git diff`, then commit on a branch.
 
+## Which tools it covers
+
+| Tool | What applies |
+| --- | --- |
+| Claude Code (terminal, desktop app, VS Code) | Everything. They all read `~/.claude/settings.json`, `~/.claude/CLAUDE.md` and the repo files |
+| Codex, and apps that run Codex (for example T3 Code) | The rules: repo `AGENTS.md`, and `~/.codex/AGENTS.md` when Codex is installed. Not the Claude Code settings |
+| Apps that run Claude Code underneath (for example T3 Code with Claude) | Same as Claude Code, because they start the same Claude Code |
+| Any tool, including you by hand | The pre-commit secret scan, `.gitignore` and the CI scan, because they live in git |
+| Chat apps without access to your files (for example T3 Chat) | Nothing to apply. Do not paste secrets or personal data into them |
+
+## Updating
+
+```sh
+cd <your forge clone>
+git pull                      # after the pull request is merged into main
+node plugins/forge/scripts/harden.mjs apply --user <repo>   # safe to run again; only adds what is new
+```
+
+If you installed the plugin from the local clone, run `/reload-plugins` or start a new session.
+
 ## Where agent traffic comes from, and what covers it
 
 | Who sends it | Example | What the baseline does |
@@ -38,7 +58,7 @@ Inside Claude Code with the plugin installed, `/forge:harden` runs the check and
 - `enableAllProjectMcpServers: false`: a repo cannot switch on its own MCP servers without you approving each one.
 - `cleanupPeriodDays: 14`: local chat transcripts (which can contain whatever an agent saw) are deleted after 14 days instead of 30.
 
-**Your global rules** (`~/.claude/CLAUDE.md`): the eight rules in [agent-rules.md](agent-rules.md). Every Claude Code session reads this file.
+**Your global rules** (`~/.claude/CLAUDE.md`, and `~/.codex/AGENTS.md` if Codex is installed): the eight rules in [agent-rules.md](agent-rules.md). Every Claude Code session reads this file.
 
 **Each repo:**
 

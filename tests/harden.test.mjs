@@ -164,3 +164,14 @@ test('authorized_keys audit: fingerprints, comments, weak and duplicate keys', (
   assert.match(out, /no comment/);
   assert.match(out, /not a valid key line/);
 });
+
+test('apply --user also writes the global Codex rules when Codex is installed', () => {
+  const home = tmp('forge-home-');
+  fs.mkdirSync(path.join(home, '.codex'));
+  assert.match(run(['check', '--home', home], iso()), /\[fix\] Global Codex AGENTS\.md/);
+  run(['apply', '--user', '--home', home], iso());
+  assert.match(fs.readFileSync(path.join(home, '.codex', 'AGENTS.md'), 'utf8'), /agent-rules:start/);
+  const noCodex = tmp('forge-home-');
+  run(['apply', '--user', '--home', noCodex], iso());
+  assert.ok(!fs.existsSync(path.join(noCodex, '.codex')));
+});

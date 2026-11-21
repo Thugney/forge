@@ -232,21 +232,25 @@ function auditUser(home, strict, apply) {
     }
   }
 
-  const mdFile = path.join(home, '.claude', 'CLAUDE.md');
-  const md = fs.existsSync(mdFile) ? fs.readFileSync(mdFile, 'utf8') : '';
-  if (hasBlock(md, name) && !apply) {
-    say('ok', 'Global CLAUDE.md has the agent safety rules.');
-  } else if (apply) {
-    fs.mkdirSync(path.dirname(mdFile), { recursive: true });
-    const next = upsertBlock(md, readBaseline('agent-rules.md'), name);
-    if (next !== md) {
-      fs.writeFileSync(mdFile, next);
-      say('done', 'Global CLAUDE.md: agent safety rules added or updated.');
+  // Global rule files: Claude Code always; Codex only when it is installed (~/.codex exists).
+  const ruleFiles = [{ file: path.join(home, '.claude', 'CLAUDE.md'), label: 'Global CLAUDE.md (~/.claude/CLAUDE.md)', tool: 'Claude Code' }];
+  if (fs.existsSync(path.join(home, '.codex'))) {
+    ruleFiles.push({ file: path.join(home, '.codex', 'AGENTS.md'), label: 'Global Codex AGENTS.md (~/.codex/AGENTS.md)', tool: 'Codex' });
+  }
+  for (const { file: mdFile, label, tool } of ruleFiles) {
+    const md = fs.existsSync(mdFile) ? fs.readFileSync(mdFile, 'utf8') : '';
+    if (apply) {
+      fs.mkdirSync(path.dirname(mdFile), { recursive: true });
+      const next = upsertBlock(md, readBaseline('agent-rules.md'), name);
+      if (next !== md) {
+        fs.writeFileSync(mdFile, next);
+        say('done', `${label}: agent safety rules added or updated.`);
+      } else say('ok', `${label} has the current agent safety rules.`);
+    } else if (hasBlock(md, name)) {
+      say('ok', `${label} has the agent safety rules.`);
     } else {
-      say('ok', 'Global CLAUDE.md has the current agent safety rules.');
+      say('fix', `${label} has no agent safety rules. Every ${tool} session reads this file.`);
     }
-  } else {
-    say('fix', 'Global CLAUDE.md (~/.claude/CLAUDE.md) has no agent safety rules. Every session reads this file.');
   }
 
   // Third-party extensions: plugins and MCP servers. Names only, never env values.
