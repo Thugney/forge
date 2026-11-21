@@ -103,7 +103,7 @@ test('prompt-router: enrolled repo gets [forge] text in the spec style', () => {
   assert.match(c, /1\. Spec først: ingen kode før eieren har godkjent omfanget\. Avklar med skill `forge:grill`/);
   assert.match(c, /2\. Krav: last skill `forge:compliance-guard` i modus gate FØR/);
   assert.match(c, /Aktive kontroller: DP-01, DP-02, GEN-01\./);
-  assert.match(c, /3\. UI: last skills `ui-ux-pro-max` og `impeccable`/);
+  assert.match(c, /3\. UI \(regel 20\): skill `forge:ui` FØR du skriver UI-kode\. Les DESIGN\.md og PRODUCT\.md/);
   assert.match(c, /4\. Modell: følg `forge:model-router`/);
   assert.ok(c.length <= 1500);
 });
@@ -122,7 +122,7 @@ test('prompt-router: short reply without hits gives only the model line', () => 
   const c = context(runScript('prompt-router.mjs', { ...s, input: prompt('ja') }));
   assert.match(c, /^\[forge\]/);
   assert.match(c, /Modell: følg `forge:model-router`/);
-  assert.doesNotMatch(c, /compliance-guard|ui-ux-pro-max|Spec først/);
+  assert.doesNotMatch(c, /compliance-guard|forge:ui|Spec først/);
 });
 
 test('prompt-router: slash commands are skipped', () => {

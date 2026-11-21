@@ -25,11 +25,11 @@ Started from the Forge base standards, version 1 (21 November 2026).
 | S15 | Deploys happen in CI only. Nothing is changed by hand in production | review | [DORA: continuous delivery](https://dora.dev/capabilities/continuous-delivery/) |
 | S16 | Anything the public uses meets WCAG 2.2 level AA: keyboard, contrast, labels | review, browser test | [WCAG 2.2](https://www.w3.org/TR/WCAG22/) |
 | S17 | Text the user sees lives in language files, not in components, when the product has more than one language. Sentences are never built from fragments | review | Forge rule ([W3C: internationalisation quick tips](https://www.w3.org/International/quicktips/)) |
-
 | S18 | Nobody switches a check off to get green: no skipped or `only` tests, no `eslint-disable`, no lowered thresholds, no `--no-verify`. A real exception has a comment that says why and an issue number | auto: guard hook and linter; review | Forge rule ([DORA: test automation](https://dora.dev/capabilities/test-automation/)) |
 | S19 | The whole check run (types, linter, tests) stays fast: under about five minutes in CI, and the tests for one module in seconds | review, CI time limit | [DORA: continuous integration](https://dora.dev/capabilities/continuous-integration/) |
 | S20 | Anything that costs money or can be abused has a limit: login attempts, SMS, email, model calls | review, tests | [OWASP API Security: unrestricted resource consumption](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/) |
 | S21 | Performance is measured, not guessed: no query inside a loop over rows, lists are paged, and a slow path gets a measurement before and after | review | Forge rule |
+| S22 | UI uses only the colours, type, spacing and components in `DESIGN.md`. Every UI change is looked at in a real browser at phone and desktop width, in each state, before review, and the screenshots are in the pull request | review, browser test | Forge rule, agent rule 20 ([WCAG 2.2: reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)) |
 
 ## 2. TypeScript and JavaScript
 

@@ -10,7 +10,7 @@ The owner does not read code. Trust comes from an independent reviewer, automati
 
 ## 1. Who reviews
 
-Never review in the session that wrote the code: it is biased toward its own work. Start the plugin's `reviewer` subagent (fresh context, high effort). It cannot load skills itself, so put in its prompt: the request or spec, the base branch, the text of sections 2 to 6 below, and the path to the checklist, `${CLAUDE_PLUGIN_ROOT}/skills/review/checklists/security.md`, which it reads itself. Give it nothing else: not your own summary of the change, and not your opinion of it. If subagents are not available (for example in Codex), tell the owner to open a new session and ask it to "review the current changes with the Forge review rules".
+Never review in the session that wrote the code: it is biased toward its own work. Start the plugin's `reviewer` subagent (fresh context, high effort). It cannot load skills itself, so put in its prompt: the request or spec, the base branch, the text of sections 2 to 6 below (5b included when the change touches UI), and the path to the checklist, `${CLAUDE_PLUGIN_ROOT}/skills/review/checklists/security.md`, which it reads itself. Give it nothing else: not your own summary of the change, and not your opinion of it. If subagents are not available (for example in Codex), tell the owner to open a new session and ask it to "review the current changes with the Forge review rules".
 
 If you are the reviewer: you only read. You do not fix.
 
@@ -36,6 +36,15 @@ Check against the written standards only, and cite the rule number (S5, T2). Als
 Work through `${CLAUDE_PLUGIN_ROOT}/skills/review/checklists/security.md`: the four threat-model questions, then the checklist. For a change to an AI feature, also the AI section. In Claude Code you may also run the built-in `/security-review` and add its findings; it does not replace this pass.
 
 Stop and mark **Needs expert review** (agent rule 15) when the change touches payments or card data, login or access control, how personal data is stored, cash register or bookkeeping rules, legal advice, sensitive personal data, the first real launch, or AI that talks to the public.
+
+## 5b. Design pass (only for changes a person sees)
+
+When the diff touches pages, components, styles or text shown to users (agent rule 20, standards S16, S17 and S22):
+
+- Read `DESIGN.md` and `PRODUCT.md` if they exist (if not, compare with the neighbouring pages and note that the project has no written design system). Does the change use only the colours, type, spacing and components defined there? A new one without a line in `DESIGN.md` is a finding.
+- Is every state handled: empty, loading, error, success, long text?
+- Is there proof from a real browser: screenshots at phone width (390 px) and desktop, right-to-left when the product has such a language, and a keyboard pass? Missing proof is a **must fix** finding: "not seen on a screen". A static sample or simulator does not count as the real page.
+- Look at the screenshots yourself. Report what does not match `DESIGN.md` (alignment, spacing, cut-off text, contrast). Do not report taste the design system does not cover; list it as a note for the owner instead.
 
 ## 6. Verdict (output format)
 

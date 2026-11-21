@@ -299,10 +299,10 @@ test('every file a skill points to inside the plugin exists', () => {
   assert.deepEqual(missing, []);
 });
 
-test('agent rules are numbered 1 to 19 without gaps, and this repo carries the current copy', () => {
+test('agent rules are numbered 1 to 20 without gaps, and this repo carries the current copy', () => {
   const rules = fs.readFileSync(path.join(realPluginRoot, 'baseline', 'agent-rules.md'), 'utf8');
   const numbers = [...rules.matchAll(/^(\d+)\. \*\*/gm)].map((m) => Number(m[1]));
-  assert.deepEqual(numbers, Array.from({ length: 19 }, (_, i) => i + 1));
+  assert.deepEqual(numbers, Array.from({ length: 20 }, (_, i) => i + 1));
   assert.ok(fs.readFileSync(path.join(repoRoot, 'CLAUDE.md'), 'utf8').includes(rules.trim()));
 });
 
@@ -463,4 +463,72 @@ test('health counts places where a check is switched off', () => {
   const dir = makeRepo({ files: { 'src/a.ts': 'const a: any = 1;\n// @ts-ignore\nconst b = a as any;\n' } });
   assert.equal(collectFacts(dir).size.escapes, 3);
   assert.match(health.run([dir]).text, /3 place\(s\) switch a check off/);
+});
+
+// ---------- UI guard: the design system is recalled when a UI file is edited ----------
+
+const { isUiFile } = await import(pathToFileURL(path.join(scriptsDir, 'lib', 'ui.mjs')).href);
+const uiEdit = (file, session = 'ui1') => ({ hook_event_name: 'PostToolUse', session_id: session, tool_name: 'Edit', tool_input: { file_path: file, new_string: 'x' } });
+
+test('isUiFile knows pages, components, styles and language files, and skips tests and logic', () => {
+  for (const f of ['web/app/portal/page.tsx', 'src/Button.jsx', 'app\\styles\\main.css', 'site/index.html', 'web/messages/nb.json', 'resources/views/home.blade.php', 'src/App.vue', 'web/lib/i18n-nb.ts', 'tailwind.config.ts', 'public/locales/nb/sub/common.json', 'app/build/page.tsx']) assert.ok(isUiFile(f), f);
+  for (const f of ['src/api/app.ts', 'web/app/page.test.tsx', 'tests/e2e/portal.spec.tsx', 'package.json', 'db/001.sql', 'README.md', 'playwright-report/index.html', '', null]) assert.ok(!isUiFile(f), String(f));
+});
+
+test('ui-guard reminds once per session, names the design files that exist, and points to the ui skill', () => {
+  const s = setup({ enrolled: true, files: { 'DESIGN.md': '# Design\n', 'web/app/page.tsx': 'export default 1;\n' } });
+  const first = runScript('ui-guard.mjs', { ...s, input: uiEdit('web/app/page.tsx') });
+  assert.equal(first.status, 0);
+  const out = JSON.parse(first.stdout).hookSpecificOutput;
+  assert.equal(out.hookEventName, 'PostToolUse');
+  assert.match(out.additionalContext, /^\[forge\] UI work: `page\.tsx`/);
+  assert.match(out.additionalContext, /Read `DESIGN\.md` now/);
+  assert.match(out.additionalContext, /PRODUCT\.md is missing/);
+  assert.match(out.additionalContext, /skill `forge:ui`/);
+  assert.match(out.additionalContext, /390 px/);
+  assert.match(out.additionalContext, /not seen on a screen/);
+  assert.equal(runScript('ui-guard.mjs', { ...s, input: uiEdit('web/app/other.tsx') }).stdout, '', 'second UI edit in the same session is silent');
+  assert.notEqual(runScript('ui-guard.mjs', { ...s, input: uiEdit('web/app/other.tsx', 'ui2') }).stdout, '', 'a new session is reminded again');
+});
+
+test('ui-guard says so when there is no DESIGN.md, and stays silent for logic files, unenrolled projects and the kill switch', () => {
+  const s = setup({ enrolled: true });
+  assert.match(context(runScript('ui-guard.mjs', { ...s, input: uiEdit('src/Button.tsx') })), /has no `DESIGN\.md`/);
+  assert.equal(runScript('ui-guard.mjs', { ...setup(), input: uiEdit('src/api/app.ts') }).stdout, '');
+  assert.equal(runScript('ui-guard.mjs', { ...setup({}), input: uiEdit('src/Button.tsx') }).stdout, '');
+  assert.equal(runScript('ui-guard.mjs', { ...setup(), input: '{broken' }).stdout, '');
+  assert.equal(runScript('ui-guard.mjs', { ...setup(), input: uiEdit('src/Button.tsx'), env: { FORGE_DISABLE: '1' } }).stdout, '');
+});
+
+test('health and onboarding point out UI code without a DESIGN.md', () => {
+  const dir = makeRepo({ files: { 'web/app/page.tsx': 'export default 1;\n' } });
+  assert.equal(collectFacts(dir).ui.files, 1);
+  assert.match(health.run([dir]).text, /No DESIGN\.md, but 1 UI file/);
+  assert.match(onboard.run(['check', dir]).text, /No DESIGN\.md, but 1 UI file/);
+  const withDesign = makeRepo({ files: { 'web/app/page.tsx': 'export default 1;\n', 'DESIGN.md': '# d\n' } });
+  assert.doesNotMatch(onboard.run(['check', withDesign]).text, /No DESIGN\.md/);
+});
+
+test('rule 20, the ui skill, the reviewer and the templates all ask for proof on a screen', () => {
+  const r = (rel) => fs.readFileSync(path.join(realPluginRoot, rel), 'utf8');
+  assert.match(r('baseline/agent-rules.md'), /^20\. \*\*UI work follows the design system/m);
+  assert.match(r('skills/ui/SKILL.md'), /^name: ui$/m);
+  assert.match(r('skills/ui/SKILL.md'), /not seen on a screen/);
+  assert.match(r('agents/reviewer.md'), /DESIGN\.md/);
+  assert.match(r('skills/review/SKILL.md'), /## 5b\. Design pass/);
+  assert.match(r('templates/pull-request.md'), /Seen on a screen/);
+  assert.match(r('templates/standards.md'), /^\| S22 \|/m);
+});
+
+test('ui-guard judges the path inside the project, has its own reminder per subagent, and always reminds without a session id', () => {
+  const s = setup({ enrolled: true });
+  const abs = path.join(s.project, 'web', 'app', 'page.tsx');
+  assert.match(context(runScript('ui-guard.mjs', { ...s, input: uiEdit(abs, 'abs1') })), /UI work: `page\.tsx`/);
+  assert.equal(runScript('ui-guard.mjs', { ...s, input: uiEdit(path.join(s.project, 'tests', 'page.test.tsx'), 'abs2') }).stdout, '');
+  const sub = { ...uiEdit('src/Button.tsx', 'abs1'), agent_id: 'a1' };
+  assert.notEqual(runScript('ui-guard.mjs', { ...s, input: sub }).stdout, '', 'a subagent gets its own reminder');
+  assert.equal(runScript('ui-guard.mjs', { ...s, input: sub }).stdout, '');
+  const noSession = { hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: 'src/Button.tsx', new_string: 'x' } };
+  assert.notEqual(runScript('ui-guard.mjs', { ...s, input: noSession }).stdout, '');
+  assert.notEqual(runScript('ui-guard.mjs', { ...s, input: noSession }).stdout, '');
 });

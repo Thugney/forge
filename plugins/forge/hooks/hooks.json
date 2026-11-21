@@ -1,5 +1,5 @@
 {
-  "description": "Ruting, oppstartssjekk og vakt mot å slå av sjekker. Stille i prosjekter som ikke er meldt inn.",
+  "description": "Ruting, oppstartssjekk, vakt mot å slå av sjekker, og påminnelse om designsystemet ved UI-arbeid. Stille i prosjekter som ikke er meldt inn.",
   "hooks": {
     "SessionStart": [
       {
@@ -38,6 +38,19 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/scripts/check-guard.mjs"
+            ],
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/ui-guard.mjs"
             ],
             "timeout": 5
           }

@@ -17,6 +17,7 @@ The commands that were run and their real output, or screenshots. Mark the sourc
 | Tests | | | |
 | Type check and linter | | | |
 | Tried by hand | | | |
+| Seen on a screen (UI changes only): phone 390 px, desktop, each state, right-to-left | | screenshots below | real browser |
 
 **Not tested:** what was not checked, and why. Write "nothing" only if that is true.
 

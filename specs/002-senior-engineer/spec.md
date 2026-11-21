@@ -38,6 +38,20 @@ Eieren er ikke utvikler og kan ikke lese kode. Forge skal derfor la agenten spil
 | `harden check` sier fra når reglene i et repo er en eldre versjon | `scripts/harden.mjs` |
 | `commands/` er gjort om til skills | Dokumentasjonen garanterer `${CLAUDE_PLUGIN_ROOT}` i skills, ikke i kommandofiler |
 
+### Tillegg 21. november 2026 (versjon 3.0.0-preview.4): UI-arbeid
+
+Eieren ba om at designskills alltid brukes når en agent jobber med UI, også i T3 Code med Codex.
+
+| Del | Hvor |
+| --- | --- |
+| Agentregel 20: UI følger designsystemet og vises på en skjerm | `plugins/forge/baseline/agent-rules.md` |
+| UI-vakt: minner om regel 20 første gang en økt endrer en UI-fil | `plugins/forge/scripts/ui-guard.mjs`, `lib/ui.mjs` |
+| Skill `ui` | `plugins/forge/skills/ui/SKILL.md` |
+| Designpass i gjennomgangen | `agents/reviewer.md`, `skills/review/SKILL.md` |
+| Standard S22 og rad i PR-malen | `templates/standards.md`, `templates/pull-request.md` |
+
+Valg: vakten utløses av filen som endres, ikke av ordene i meldingen, fordi det er sikrere. Den minner én gang per økt og blokkerer ikke, som de andre hookene. `impeccable`, `ui-ux-pro-max` og `frontend-design` kopieres ikke inn; de oppdateres der de er installert. Regelen står i `AGENTS.md` fordi Codex og skyøkter ikke laster pluginen. Toveisdør.
+
 ## Tekniske valg (tatt av agenten, etter stigen)
 
 | Valg | Hvorfor | Dør |

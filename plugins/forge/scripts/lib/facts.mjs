@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { readJsonSafe, pluginName, pluginRoot } from './project.mjs';
+import { isUiFile } from './ui.mjs';
 
 const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py', '.php', '.go', '.cs', '.java', '.kt', '.rb', '.rs', '.swift', '.sql', '.vue', '.svelte']);
 const SKIP_DIR = /(^|\/)(node_modules|vendor|dist|build|out|coverage|\.next|\.venv|venv|__pycache__|external|third_party)\//;
@@ -158,6 +159,7 @@ export function collectFacts(root) {
     decisions: Math.max(decisions.length, onDisk.length),
     decisionsFolder: exists(root, path.join('docs', 'decisions')),
     standards: has('docs/engineering/standards.md'),
+    ui: { files: files.filter((f) => isUiFile(f) && !NOT_PRODUCT.test(f)).length, design: has('DESIGN.md'), product: has('PRODUCT.md') },
     prTemplate,
     readme: has('README.md'),
     envExample: files.some((f) => /(^|\/)\.env\.example$/.test(f)),
