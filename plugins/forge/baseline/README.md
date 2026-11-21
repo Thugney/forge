@@ -58,13 +58,13 @@ If you installed the plugin from the local clone, run `/reload-plugins` or start
 - `enableAllProjectMcpServers: false`: a repo cannot switch on its own MCP servers without you approving each one.
 - `cleanupPeriodDays: 14`: local chat transcripts (which can contain whatever an agent saw) are deleted after 14 days instead of 30.
 
-**Your global rules** (`~/.claude/CLAUDE.md`, and `~/.codex/AGENTS.md` if Codex is installed): the eight rules in [agent-rules.md](agent-rules.md). Every Claude Code session reads this file.
+**Your global rules** (`~/.claude/CLAUDE.md`, and `~/.codex/AGENTS.md` if Codex is installed): the rules in [agent-rules.md](agent-rules.md). Every Claude Code session reads this file.
 
 **Each repo:**
 
 - `.gitignore`: `.env*` (except `.env.example`), key files and `.claude/settings.local.json`.
 - `.claude/settings.json` (shared with the repo): the same secret-file deny rules, plus no force-push and no `--no-verify`.
-- `AGENTS.md` (or `CLAUDE.md` if there is no `AGENTS.md`): the eight rules, between markers so a later apply updates them in place. Codex reads `AGENTS.md`.
+- `AGENTS.md` (or `CLAUDE.md` if there is no `AGENTS.md`): the rules, between markers so a later apply updates them in place. Codex reads `AGENTS.md`.
 - `.git/hooks/pre-commit`: stops a commit that contains a secret or a forbidden file. Uses gitleaks if it is installed, and always the built-in scanner (Node only, no install). It prints file and line, never the secret.
 - `.github/workflows/secret-scan.yml`: gitleaks on every push and pull request (skip with `--no-ci`). Free for personal GitHub accounts.
 
