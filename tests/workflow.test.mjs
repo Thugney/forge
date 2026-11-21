@@ -471,8 +471,8 @@ const { isUiFile } = await import(pathToFileURL(path.join(scriptsDir, 'lib', 'ui
 const uiEdit = (file, session = 'ui1') => ({ hook_event_name: 'PostToolUse', session_id: session, tool_name: 'Edit', tool_input: { file_path: file, new_string: 'x' } });
 
 test('isUiFile knows pages, components, styles and language files, and skips tests and logic', () => {
-  for (const f of ['web/app/portal/page.tsx', 'src/Button.jsx', 'app\\styles\\main.css', 'site/index.html', 'web/messages/nb.json', 'resources/views/home.blade.php', 'src/App.vue']) assert.ok(isUiFile(f), f);
-  for (const f of ['src/api/app.ts', 'web/app/page.test.tsx', 'tests/e2e/portal.spec.tsx', 'package.json', 'db/001.sql', 'README.md', '', null]) assert.ok(!isUiFile(f), String(f));
+  for (const f of ['web/app/portal/page.tsx', 'src/Button.jsx', 'app\\styles\\main.css', 'site/index.html', 'web/messages/nb.json', 'resources/views/home.blade.php', 'src/App.vue', 'web/lib/i18n-nb.ts', 'tailwind.config.ts', 'public/locales/nb/sub/common.json', 'app/build/page.tsx']) assert.ok(isUiFile(f), f);
+  for (const f of ['src/api/app.ts', 'web/app/page.test.tsx', 'tests/e2e/portal.spec.tsx', 'package.json', 'db/001.sql', 'README.md', 'playwright-report/index.html', '', null]) assert.ok(!isUiFile(f), String(f));
 });
 
 test('ui-guard reminds once per session, names the design files that exist, and points to the ui skill', () => {
@@ -481,7 +481,7 @@ test('ui-guard reminds once per session, names the design files that exist, and 
   assert.equal(first.status, 0);
   const out = JSON.parse(first.stdout).hookSpecificOutput;
   assert.equal(out.hookEventName, 'PostToolUse');
-  assert.match(out.additionalContext, /^\[forge\] UI work: page\.tsx/);
+  assert.match(out.additionalContext, /^\[forge\] UI work: `page\.tsx`/);
   assert.match(out.additionalContext, /Read `DESIGN\.md` now/);
   assert.match(out.additionalContext, /PRODUCT\.md is missing/);
   assert.match(out.additionalContext, /skill `forge:ui`/);
@@ -518,4 +518,17 @@ test('rule 20, the ui skill, the reviewer and the templates all ask for proof on
   assert.match(r('skills/review/SKILL.md'), /## 5b\. Design pass/);
   assert.match(r('templates/pull-request.md'), /Seen on a screen/);
   assert.match(r('templates/standards.md'), /^\| S22 \|/m);
+});
+
+test('ui-guard judges the path inside the project, has its own reminder per subagent, and always reminds without a session id', () => {
+  const s = setup({ enrolled: true });
+  const abs = path.join(s.project, 'web', 'app', 'page.tsx');
+  assert.match(context(runScript('ui-guard.mjs', { ...s, input: uiEdit(abs, 'abs1') })), /UI work: `page\.tsx`/);
+  assert.equal(runScript('ui-guard.mjs', { ...s, input: uiEdit(path.join(s.project, 'tests', 'page.test.tsx'), 'abs2') }).stdout, '');
+  const sub = { ...uiEdit('src/Button.tsx', 'abs1'), agent_id: 'a1' };
+  assert.notEqual(runScript('ui-guard.mjs', { ...s, input: sub }).stdout, '', 'a subagent gets its own reminder');
+  assert.equal(runScript('ui-guard.mjs', { ...s, input: sub }).stdout, '');
+  const noSession = { hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: 'src/Button.tsx', new_string: 'x' } };
+  assert.notEqual(runScript('ui-guard.mjs', { ...s, input: noSession }).stdout, '');
+  assert.notEqual(runScript('ui-guard.mjs', { ...s, input: noSession }).stdout, '');
 });

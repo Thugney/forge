@@ -41,7 +41,7 @@ Stop and mark **Needs expert review** (agent rule 15) when the change touches pa
 
 When the diff touches pages, components, styles or text shown to users (agent rule 20, standards S16, S17 and S22):
 
-- Read `DESIGN.md` and `PRODUCT.md`. Does the change use only the colours, type, spacing and components defined there? A new one without a line in `DESIGN.md` is a finding.
+- Read `DESIGN.md` and `PRODUCT.md` if they exist (if not, compare with the neighbouring pages and note that the project has no written design system). Does the change use only the colours, type, spacing and components defined there? A new one without a line in `DESIGN.md` is a finding.
 - Is every state handled: empty, loading, error, success, long text?
 - Is there proof from a real browser: screenshots at phone width (390 px) and desktop, right-to-left when the product has such a language, and a keyboard pass? Missing proof is a **must fix** finding: "not seen on a screen". A static sample or simulator does not count as the real page.
 - Look at the screenshots yourself. Report what does not match `DESIGN.md` (alignment, spacing, cut-off text, contrast). Do not report taste the design system does not cover; list it as a note for the owner instead.

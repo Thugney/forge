@@ -10,7 +10,7 @@ You decide **what** to build and for whom. The agent decides **how**, writes dow
 
 | Part | What it does |
 | --- | --- |
-| **19 agent rules** | Short rules every agent reads in every session (Claude Code, Codex, T3 Code): privacy and secrets (1 to 8), one-way doors, plain words and a glossary, tidy code (9 to 11), the agent decides technology and writes decision records, asks you only business questions, calls for a paid expert at high-stakes steps, keeps sessions small (12 to 16), independent review, evidence and merge risk in every pull request, standards from official sources (17 to 19). [Read them](plugins/forge/baseline/agent-rules.md) |
+| **20 agent rules** | Short rules every agent reads in every session (Claude Code, Codex, T3 Code): privacy and secrets (1 to 8), one-way doors, plain words and a glossary, tidy code (9 to 11), the agent decides technology and writes decision records, asks you only business questions, calls for a paid expert at high-stakes steps, keeps sessions small (12 to 16), independent review, evidence and merge risk in every pull request, standards from official sources (17 to 19), UI follows the design system and is proven on a screen (20). [Read them](plugins/forge/baseline/agent-rules.md) |
 | **The working loop** | One skill per step, listed below |
 | **Standard list** | Default technology for new projects, each row with an official source: [standard-list.md](plugins/forge/skills/senior-engineer/reference/standard-list.md) |
 | **Written standards** | The rules a reviewer checks against, each with a source: [standards.md](plugins/forge/templates/standards.md) |
@@ -31,7 +31,7 @@ You can type the command, or just say what you want in your own words (Norwegian
 | You want something built or changed | `/forge:grill` | Answer business questions |
 | The job is big | `/forge:spec` | Approve the spec |
 | Build one ticket | `/forge:build` | Nothing |
-| Anything a person sees: page, component, style, text | `/forge:ui` (also starts by itself when a UI file is edited) | Look at the screenshots; say yes to anything new in the design |
+| Anything a person sees: page, component, style, text | `/forge:ui` (the agent is also reminded the first time a session edits a UI file) | Look at the screenshots; say yes to anything new in the design |
 | Set up or tighten the automatic checks | `/forge:checks` | Say yes to the development tools |
 | Independent check | `/forge:review` | Nothing |
 | Pull request with evidence and merge risk | `/forge:pr` | Try it in the product |
