@@ -100,12 +100,12 @@ test('prompt-router: enrolled repo gets [forge] text in the spec style', () => {
   assert.equal(r.status, 0);
   const c = context(r);
   assert.match(c, /^\[forge\] Treff: ui, feature, personal-data\./);
-  assert.match(c, /1\. UI: last skills `ui-ux-pro-max` og `impeccable`/);
+  assert.match(c, /1\. Spec først: ingen kode før eieren har godkjent omfanget\. Avklar med skill `forge:grill`/);
   assert.match(c, /2\. Krav: last skill `forge:compliance-guard` i modus gate FØR/);
   assert.match(c, /Aktive kontroller: DP-01, DP-02, GEN-01\./);
-  assert.match(c, /3\. Modell: følg `forge:model-router`/);
-  assert.match(c, /4\. Spec først: ingen kode før eieren har godkjent omfanget\./);
-  assert.ok(c.length <= 1200);
+  assert.match(c, /3\. UI: last skills `ui-ux-pro-max` og `impeccable`/);
+  assert.match(c, /4\. Modell: følg `forge:model-router`/);
+  assert.ok(c.length <= 1500);
 });
 
 test('prompt-router: framework and profile conditions shape the control list', () => {
@@ -131,11 +131,11 @@ test('prompt-router: slash commands are skipped', () => {
   assert.equal(r.stdout, '');
 });
 
-test('prompt-router: output stays under 1200 characters with a huge catalog', () => {
+test('prompt-router: output stays under 1500 characters with a huge catalog', () => {
   const controls = Array.from({ length: 80 }, (_, i) => ({ id: `ZZ-${String(i).padStart(3, '0')}`, triggers: ['always'] }));
   const s = setup({ plugin: { catalog: { controls } }, repo: { enrolled: true } });
   const c = context(runScript('prompt-router.mjs', { ...s, input: prompt('legg til et skjema for kunden med innlogging') }));
-  assert.ok(c.length <= 1200, `length ${c.length}`);
+  assert.ok(c.length <= 1500, `length ${c.length}`);
 });
 
 test('prompt-router: missing or invalid catalog still routes, with no control ids', () => {
@@ -160,11 +160,11 @@ test('prompt-router: the plugin name comes from plugin.json', () => {
 test('prompt-router: new project suggests enroll once per session', () => {
   const s = setup();
   const first = runScript('prompt-router.mjs', { ...s, input: prompt('jeg vil starte et nytt prosjekt') });
-  assert.match(context(first), /\/forge:enroll/);
+  assert.match(context(first), /\/forge:start/);
   const second = runScript('prompt-router.mjs', { ...s, input: prompt('new project for bookings') });
   assert.equal(second.stdout, '');
   const otherSession = runScript('prompt-router.mjs', { ...s, input: prompt('new project', { session_id: 's2' }) });
-  assert.match(context(otherSession), /\/forge:enroll/);
+  assert.match(context(otherSession), /\/forge:onboard/);
 });
 
 test('prompt-router: ordinary prompts in a non-enrolled repo stay silent', () => {
@@ -175,7 +175,7 @@ test('prompt-router: ordinary prompts in a non-enrolled repo stay silent', () =>
 test('prompt-router: new project suggestion works when the state dir is missing', () => {
   const s = setup();
   s.dataDir = path.join(tmp(), 'does', 'not', 'exist');
-  assert.match(context(runScript('prompt-router.mjs', { ...s, input: prompt('start et prosjekt') })), /enroll/);
+  assert.match(context(runScript('prompt-router.mjs', { ...s, input: prompt('start et prosjekt') })), /onboard/);
 });
 
 // ---------- catalog-query ----------

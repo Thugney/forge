@@ -9,7 +9,7 @@
     {
       "name": "forge",
       "source": "./plugins/forge",
-      "description": "Krav til sikkerhet, personvern og kvalitet bygget inn i alt arbeid: ruting, oppstartssjekk, vakter og bevis."
+      "description": "Senioringeniør for en eier som ikke er utvikler: agenten tar de tekniske valgene, skriver dem ned, viser bevis, får uavhengig gjennomgang og stopper ved enveisdører. Pluss trygg standard, ruting og krav til sikkerhet og personvern."
     }
   ]
 }

@@ -1,8 +1,8 @@
 {
   "name": "forge",
-  "version": "3.0.0-preview.1",
+  "version": "3.0.0-preview.3",
   "private": true,
-  "description": "Claude Code plugin: compliance by design, quality gates and a guided build loop.",
+  "description": "Claude Code plugin: the agent as senior engineer for a non-developer owner. Decisions, evidence, independent review, safe defaults.",
   "type": "module",
   "license": "Apache-2.0",
   "engines": { "node": ">=20" },

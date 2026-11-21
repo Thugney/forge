@@ -1,0 +1,466 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { makePluginRoot, makeRepo, tmp, runScript, context, scriptsDir, realPluginRoot, repoRoot } from './helpers.mjs';
+
+const { classifyWork, WORK_TAGS } = await import(pathToFileURL(path.join(scriptsDir, 'lib', 'classify.mjs')).href);
+const health = await import(pathToFileURL(path.join(scriptsDir, 'health.mjs')).href);
+const onboard = await import(pathToFileURL(path.join(scriptsDir, 'onboard.mjs')).href);
+const { collectFacts } = await import(pathToFileURL(path.join(scriptsDir, 'lib', 'facts.mjs')).href);
+
+const prompt = (text) => ({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: text });
+const setup = (repo = { enrolled: true }) => ({ pluginRoot: makePluginRoot(), dataDir: tmp('forge-data-'), project: makeRepo(repo) });
+const commitAll = (dir) => {
+  spawnSync('git', ['add', '-A'], { cwd: dir });
+};
+
+// ---------- routing to the working loop ----------
+
+const WORK_HITS = [
+  ['hvilken database skal vi bruke til dette?', 'decision'],
+  ['which framework should we use for the app', 'decision'],
+  ['legg til betaling med Vipps', 'high-stakes'],
+  ['we need to launch to real customers next week', 'high-stakes'],
+  ['kassasystemet må følge reglene', 'high-stakes'],
+  ['bestillingen virker ikke for kunden', 'bug'],
+  ['the booking page is broken', 'bug'],
+  ['kan du gjennomgå endringen før vi går videre', 'review'],
+  ['is this safe to release?', 'review'],
+  ['lag en pull request for dette', 'pr'],
+  ['open a PR', 'pr'],
+  ['merge disse fem', 'merge'],
+  ['hva lærte vi av dette?', 'retro'],
+  ['run a retro on the last five', 'retro'],
+  ['vi har mye teknisk gjeld, rydd opp', 'health'],
+  ['refactor the duplicated code', 'health'],
+  ['jeg forstår ikke rapporten', 'learn'],
+  ['explain what locality means', 'learn'],
+  ['sett opp linter og CI for prosjektet', 'checks'],
+  ['the tests are slow, make them faster', 'checks'],
+  ['we need strict typescript with no any', 'checks'],
+];
+
+// Hverdagsmeldinger som IKKE skal sende agenten til feil steg (funn fra uavhengig gjennomgang).
+const WORK_MISSES = [
+  ['Add a legal notice link to the footer', 'high-stakes'],
+  ['Lag en side for barn og familie', 'high-stakes'],
+  ['Add a health indicator to the dashboard', 'high-stakes'],
+  ['Endre fargen på kassen', 'high-stakes'],
+  ['Vi lanserer nyhetsbrev neste uke', 'high-stakes'],
+  ['Prisen er 100 kr pr. måned', 'pr'],
+  ['rydd opp i menyen', 'health'],
+  ['make the header stack on mobile', 'decision'],
+  ['switch to dark mode', 'decision'],
+  ['what does the user see when the cart is empty', 'learn'],
+];
+
+test('every working-loop prompt hits its step', () => {
+  const missed = WORK_HITS.filter(([p, tag]) => !classifyWork(p).includes(tag)).map(([p, tag]) => `${tag}: ${p}`);
+  assert.deepEqual(missed, []);
+});
+
+test('everyday prompts do not trigger the wrong step', () => {
+  const wrong = WORK_MISSES.filter(([p, tag]) => classifyWork(p).includes(tag)).map(([p, tag]) => `${tag}: ${p}`);
+  assert.deepEqual(wrong, []);
+});
+
+test('plain prompts hit no working-loop step', () => {
+  for (const p of ['ja', 'takk', 'ok, fortsett', 'yes please', 'legg til et skjema der kunden kan endre telefonnummeret sitt']) {
+    assert.deepEqual(classifyWork(p), [], p);
+  }
+});
+
+test('workflow.json defines exactly the known steps', () => {
+  const wf = JSON.parse(fs.readFileSync(path.join(scriptsDir, 'lib', 'workflow.json'), 'utf8'));
+  assert.deepEqual(Object.keys(wf).filter((k) => !k.startsWith('_')).sort(), [...WORK_TAGS].sort());
+});
+
+test('prompt-router sends each step to a skill that exists', () => {
+  const skills = fs.readdirSync(path.join(realPluginRoot, 'skills'));
+  for (const [text, tag] of WORK_HITS) {
+    const s = setup();
+    const c = context(runScript('prompt-router.mjs', { ...s, input: prompt(text) }));
+    assert.match(c, new RegExp(`Treff: .*${tag}`), text);
+    const named = [...c.matchAll(/`forge:([a-z-]+)`/g)].map((m) => m[1]);
+    assert.ok(named.length >= 2, `${text}: names a skill besides the model router`);
+    for (const n of named) assert.ok(skills.includes(n), `${text}: skill ${n} exists`);
+    assert.ok(c.length <= 1500);
+  }
+});
+
+test('prompt-router: a technology question tells the agent to decide, not to ask the owner', () => {
+  const s = setup();
+  const c = context(runScript('prompt-router.mjs', { ...s, input: prompt('hvilken database skal vi bruke?') }));
+  assert.match(c, /du bestemmer selv/);
+  assert.match(c, /Spør aldri eieren om teknologi/);
+});
+
+test('prompt-router: payments are flagged for expert review before the model line is lost', () => {
+  const controls = Array.from({ length: 80 }, (_, i) => ({ id: `ZZ-${String(i).padStart(3, '0')}`, triggers: ['always'] }));
+  const s = { pluginRoot: makePluginRoot({ catalog: { controls } }), dataDir: tmp(), project: makeRepo({ enrolled: true }) };
+  const c = context(runScript('prompt-router.mjs', { ...s, input: prompt('legg til betaling med kort for kunden og lag en pull request') }));
+  assert.match(c, /Needs expert review/);
+  assert.match(c, /forge:pr/);
+  assert.ok(c.length <= 1500);
+});
+
+test('session-start: names the missing foundations, then confirms them when present', () => {
+  const bare = setup({ enrolled: true, files: { 'src/a.ts': '' } });
+  const c1 = context(runScript('session-start.mjs', { ...bare, input: {} }));
+  assert.match(c1, /Grunnmur mangler: ordliste, beslutningsnotater, standarder\. Foreslå \/forge:onboard/);
+  assert.match(c1, /Arbeidsløkka: grill, spec, build, review, pr, merge, retro/);
+  const full = setup({
+    enrolled: true,
+    files: { 'GLOSSARY.md': '# g', 'docs/decisions/0001-database.md': '# d', 'docs/decisions/0000-template.md': '# t', 'docs/engineering/standards.md': '# s' },
+  });
+  const c2 = context(runScript('session-start.mjs', { ...full, input: {} }));
+  assert.match(c2, /Grunnmur: ordliste, 1 beslutningsnotat\(er\) og standarder finnes/);
+});
+
+// ---------- onboard ----------
+
+test('onboard check changes nothing and lists what is missing', () => {
+  const dir = makeRepo({ files: { 'package.json': '{"scripts":{"test":"node --test"}}', 'src/a.ts': 'export const a = 1;\n' } });
+  commitAll(dir);
+  const before = fs.readdirSync(dir).sort();
+  const r = onboard.run(['check', dir]);
+  assert.equal(r.code, 0);
+  assert.match(r.text, /Nothing is changed/);
+  for (const f of ['forge.json', 'GLOSSARY.md', 'docs/decisions/README.md', 'docs/engineering/standards.md', '.github/pull_request_template.md', '.github/dependabot.yml']) {
+    assert.match(r.text, new RegExp(`\\[fix\\] ${f.replace(/[.]/g, '\\.')} is missing`), f);
+  }
+  assert.deepEqual(fs.readdirSync(dir).sort(), before);
+});
+
+test('onboard apply creates the foundations, never overwrites, and is idempotent', () => {
+  const dir = makeRepo({ files: { 'package.json': '{}', 'web/package.json': '{}', 'src/a.ts': '', 'GLOSSARY.md': 'MINE\n', '.github/workflows/ci.yml': 'on: push\n' } });
+  commitAll(dir);
+  const r1 = onboard.run(['apply', dir]);
+  assert.equal(r1.code, 0);
+  assert.equal(fs.readFileSync(path.join(dir, 'GLOSSARY.md'), 'utf8'), 'MINE\n');
+  const enrolled = JSON.parse(fs.readFileSync(path.join(dir, 'forge.json'), 'utf8'));
+  assert.match(enrolled.enrolled, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(fs.readFileSync(path.join(dir, 'docs/decisions/0000-template.md'), 'utf8'), /In plain words/);
+  assert.match(fs.readFileSync(path.join(dir, 'docs/engineering/standards.md'), 'utf8'), /Rules this project has learned/);
+  assert.match(fs.readFileSync(path.join(dir, '.github/pull_request_template.md'), 'utf8'), /Merge risk/);
+  const dep = fs.readFileSync(path.join(dir, '.github/dependabot.yml'), 'utf8');
+  assert.match(dep, /^version: 2$/m);
+  assert.match(dep, /package-ecosystem: "npm"\n\s+directory: "\/"/);
+  assert.match(dep, /package-ecosystem: "npm"\n\s+directory: "\/web"/);
+  assert.match(dep, /package-ecosystem: "github-actions"/);
+  assert.match(r1.text, /Project type: existing/);
+  assert.match(r1.text, /Nothing was committed/);
+
+  const snapshot = (d) => spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: d, encoding: 'utf8' }).stdout;
+  const before = snapshot(dir);
+  fs.writeFileSync(path.join(dir, 'docs/engineering/standards.md'), 'EDITED\n');
+  const r2 = onboard.run(['apply', dir]);
+  assert.match(r2.text, /All onboarding files are already here/);
+  assert.equal(fs.readFileSync(path.join(dir, 'docs/engineering/standards.md'), 'utf8'), 'EDITED\n');
+  assert.equal(snapshot(dir), before);
+});
+
+test('onboard respects an existing pull request template and Renovate, and calls an empty repo new', () => {
+  const dir = makeRepo({ files: { '.github/PULL_REQUEST_TEMPLATE/default.md': 'x', 'renovate.json': '{}', 'README.md': '# hi' } });
+  commitAll(dir);
+  const r = onboard.run(['apply', dir]);
+  assert.ok(!fs.existsSync(path.join(dir, '.github/pull_request_template.md')));
+  assert.ok(!fs.existsSync(path.join(dir, '.github/dependabot.yml')));
+  assert.match(r.text, /Project type: new/);
+});
+
+test('onboard and health refuse outside a git repo', () => {
+  const dir = makeRepo({ git: false });
+  const env = process.env.GIT_CEILING_DIRECTORIES;
+  process.env.GIT_CEILING_DIRECTORIES = path.dirname(dir);
+  try {
+    assert.equal(onboard.run(['apply', dir]).code, 1);
+    assert.equal(health.run([dir]).code, 1);
+    assert.deepEqual(fs.readdirSync(dir), []);
+  } finally {
+    if (env === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+    else process.env.GIT_CEILING_DIRECTORIES = env;
+  }
+});
+
+// ---------- health ----------
+
+test('health reports measurable gaps and changes nothing', () => {
+  const big = `${Array.from({ length: 620 }, (_, i) => `export const v${i} = ${i}; // TODO`).join('\n')}\n`;
+  const dir = makeRepo({
+    files: {
+      'package.json': '{"scripts":{"build":"tsc"}}',
+      'tsconfig.json': '{ "compilerOptions": { "strict": false } }',
+      'src/big.ts': big,
+      'node_modules/x/huge.js': big,
+      '.github/workflows/ci.yml': 'jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo hi\n',
+    },
+  });
+  commitAll(dir);
+  const before = spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' }).stdout;
+  const r = health.run([dir]);
+  assert.equal(r.code, 0);
+  assert.match(r.text, /\[fix\] No GLOSSARY\.md/);
+  assert.match(r.text, /\[fix\] No decision records/);
+  assert.match(r.text, /\[fix\] CI does not seem to run any tests/);
+  assert.match(r.text, /\[fix\] 1 CI action\(s\) are not pinned/);
+  assert.match(r.text, /\[fix\] TypeScript is used without "strict": true/);
+  assert.match(r.text, /\[fix\] 1 file\(s\) over 500 lines/);
+  assert.match(r.text, /src\/big\.ts \(621 lines\)/);
+  assert.doesNotMatch(r.text, /node_modules/);
+  assert.match(r.text, /Nothing was changed/);
+  assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' }).stdout, before);
+  const facts = JSON.parse(health.run([dir, '--json']).text);
+  assert.equal(facts.size.todos, 620);
+  assert.equal(facts.tsStrict, false);
+});
+
+test('health is clean for a well-kept repo, and sees stale agent rules', () => {
+  const rules = fs.readFileSync(path.join(realPluginRoot, 'baseline', 'agent-rules.md'), 'utf8').trim();
+  const block = (body) => `<!-- forge:agent-rules:start -->\n${body}\n<!-- forge:agent-rules:end -->\n`;
+  const files = {
+    'AGENTS.md': block(rules),
+    'forge.json': '{}',
+    'GLOSSARY.md': '# g',
+    'docs/decisions/0001-db.md': '# d',
+    'docs/engineering/standards.md': '# s',
+    '.github/pull_request_template.md': '# p',
+    '.github/dependabot.yml': 'version: 2',
+    '.github/workflows/ci.yml': `steps:\n  - uses: actions/checkout@${'a'.repeat(40)}\n  - run: npm test\n  - run: gitleaks detect\n`,
+    'package.json': '{"scripts":{"test":"node --test","lint":"eslint . --max-warnings 0","typecheck":"tsc --noEmit"}}',
+    'package-lock.json': '{}',
+    'tsconfig.json': '{ "compilerOptions": { "strict": true } }',
+    '.env.example': 'A=1',
+    'src/a.ts': 'export const a = 1;\n',
+    'tests/a.test.ts': 'import "../src/a";\n',
+  };
+  const dir = makeRepo({ files });
+  commitAll(dir);
+  const r = health.run([dir]);
+  assert.doesNotMatch(r.text, /\[fix\]/, r.text);
+  assert.match(r.text, /Agent rules are current \(AGENTS\.md\)/);
+
+  fs.writeFileSync(path.join(dir, 'AGENTS.md'), block('1. old rule'));
+  assert.match(health.run([dir]).text, /\[fix\] Agent rules in AGENTS\.md are an older version/);
+  assert.equal(collectFacts(dir).rules.current, false);
+});
+
+// ---------- the pieces fit together ----------
+
+const frontmatter = (file) => {
+  const m = fs.readFileSync(file, 'utf8').match(/^---\n([\s\S]*?)\n---\n/);
+  assert.ok(m, `${file} has frontmatter`);
+  return Object.fromEntries(m[1].split('\n').filter((l) => /^[a-z-]+:/.test(l)).map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]));
+};
+
+test('every skill has a name matching its folder and a description that says when to use it', () => {
+  const dir = path.join(realPluginRoot, 'skills');
+  const names = fs.readdirSync(dir);
+  for (const expected of ['start', 'onboard', 'grill', 'spec', 'build', 'checks', 'review', 'pr', 'merge', 'retro', 'health', 'teach', 'triage', 'harden', 'enroll', 'senior-engineer']) {
+    assert.ok(names.includes(expected), `skill ${expected}`);
+  }
+  for (const n of names) {
+    const fm = frontmatter(path.join(dir, n, 'SKILL.md'));
+    assert.equal(fm.name, n);
+    assert.ok(fm.description && fm.description.length >= 60 && fm.description.length <= 1024, `${n} description length`);
+  }
+});
+
+test('agents declare a known model, and the reviewer cannot edit', () => {
+  const dir = path.join(realPluginRoot, 'agents');
+  for (const f of fs.readdirSync(dir)) {
+    const fm = frontmatter(path.join(dir, f));
+    assert.equal(`${fm.name}.md`, f);
+    assert.match(fm.model, /^(fable|opus|sonnet|haiku)$/);
+  }
+  const reviewer = frontmatter(path.join(dir, 'reviewer.md'));
+  assert.equal(reviewer.effort, 'high');
+  assert.doesNotMatch(reviewer.tools, /Edit|Write/);
+});
+
+test('every file a skill points to inside the plugin exists', () => {
+  const missing = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (p.endsWith('.md')) {
+        for (const m of fs.readFileSync(p, 'utf8').matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([A-Za-z0-9_./-]+)/g)) {
+          if (!fs.existsSync(path.join(realPluginRoot, m[1]))) missing.push(`${path.relative(realPluginRoot, p)} -> ${m[1]}`);
+        }
+      }
+    }
+  };
+  walk(path.join(realPluginRoot, 'skills'));
+  walk(path.join(realPluginRoot, 'agents'));
+  assert.deepEqual(missing, []);
+});
+
+test('agent rules are numbered 1 to 19 without gaps, and this repo carries the current copy', () => {
+  const rules = fs.readFileSync(path.join(realPluginRoot, 'baseline', 'agent-rules.md'), 'utf8');
+  const numbers = [...rules.matchAll(/^(\d+)\. \*\*/gm)].map((m) => Number(m[1]));
+  assert.deepEqual(numbers, Array.from({ length: 19 }, (_, i) => i + 1));
+  assert.ok(fs.readFileSync(path.join(repoRoot, 'CLAUDE.md'), 'utf8').includes(rules.trim()));
+});
+
+test('the standard list and standards cite a source on every row, and never recommend the strict profile', () => {
+  for (const rel of ['skills/senior-engineer/reference/standard-list.md', 'templates/standards.md']) {
+    const text = fs.readFileSync(path.join(realPluginRoot, rel), 'utf8');
+    const rows = text.split('\n').filter((l) => /^\| (\d+|[STPD]\d+) \|/.test(l));
+    assert.ok(rows.length >= 10, rel);
+    for (const row of rows) assert.ok(/\]\(https:\/\/[^)]+\)|Agent rule|Forge rule|\*[A-Z]/.test(row), `${rel}: no source in: ${row.slice(0, 60)}`);
+  }
+  const harden = fs.readFileSync(path.join(realPluginRoot, 'skills/harden/SKILL.md'), 'utf8');
+  assert.match(harden, /Do not suggest the strict profile/);
+});
+
+test('plugin, package and marketplace agree on the version', () => {
+  const j = (p) => JSON.parse(fs.readFileSync(path.join(repoRoot, p), 'utf8'));
+  assert.equal(j('plugins/forge/.claude-plugin/plugin.json').version, j('package.json').version);
+});
+
+// ---------- findings from the independent review ----------
+
+test('prompt-router: when every tag hits, the important lines survive and the model line comes last', () => {
+  const controls = Array.from({ length: 80 }, (_, i) => ({ id: `ZZ-${String(i).padStart(3, '0')}`, triggers: ['always'] }));
+  const s = { pluginRoot: makePluginRoot({ catalog: { controls } }), dataDir: tmp(), project: makeRepo({ enrolled: true }) };
+  const everything = 'legg til et skjema med innlogging, betaling med Vipps, ny tabell, api-endepunkt, logging, sdk-integrasjon, ai-modell, npm-pakke og deploy til produksjon. hvilken database? det er en bug. gjennomgå, lag en pull request, merge, retro, helsesjekk, linter, og forklar hva betyr dette';
+  const c = context(runScript('prompt-router.mjs', { ...s, input: prompt(everything) }));
+  assert.ok(c.length <= 1500, `length ${c.length}`);
+  assert.match(c, /1\. Høy innsats/);
+  assert.match(c, /2\. Spec først: ingen kode før eieren har godkjent omfanget\./);
+  assert.match(c, /Krav: last skill `forge:compliance-guard`/);
+  assert.match(c, /Modell: følg `forge:model-router`\. Si fra én gang hvis økten står på feil modell\.$/);
+  assert.ok(!c.endsWith('…'));
+});
+
+test('agent rules in a CRLF file count as current, and an update keeps CRLF', async () => {
+  const { upsertBlock } = await import(pathToFileURL(path.join(scriptsDir, 'harden.mjs')).href);
+  const rules = fs.readFileSync(path.join(realPluginRoot, 'baseline', 'agent-rules.md'), 'utf8');
+  const lf = upsertBlock('# Repo\n', rules, 'forge');
+  const crlf = lf.replace(/\n/g, '\r\n');
+  assert.equal(upsertBlock(crlf, rules, 'forge'), crlf);
+  const updated = upsertBlock(upsertBlock('# Repo\r\n', 'old rule', 'forge'), rules, 'forge');
+  assert.ok(!/[^\r]\n/.test(updated), 'no bare LF in a CRLF file');
+  const dir = makeRepo({ files: { 'AGENTS.md': crlf } });
+  commitAll(dir);
+  assert.deepEqual(collectFacts(dir).rules, { file: 'AGENTS.md', current: true });
+});
+
+test('files not yet added to git are still seen, ignored ones are not', () => {
+  const dir = makeRepo({ files: { 'package.json': '{}', 'src/a.ts': 'export const a = 1;\n', '.gitignore': 'secret/\n', 'secret/b.ts': 'x' } });
+  const facts = collectFacts(dir);
+  assert.equal(facts.size.codeFiles, 1);
+  assert.deepEqual(facts.ecosystems, [{ eco: 'npm', dir: '/' }]);
+  assert.match(onboard.run(['check', dir]).text, /Project type: existing/);
+});
+
+test('dependency updates skip fixtures and examples, pick uv and bun, and respect Renovate in package.json', () => {
+  const dir = makeRepo({
+    files: {
+      'package.json': '{}', 'bun.lock': '', 'api/pyproject.toml': '', 'api/uv.lock': '',
+      'test/fixtures/package.json': '{}', 'examples/demo/package.json': '{}', 'Gemfile': '', 'Gemfile.lock': '',
+    },
+  });
+  const facts = collectFacts(dir);
+  assert.deepEqual(facts.ecosystems.map((e) => `${e.eco} ${e.dir}`).sort(), ['bun /', 'bundler /', 'uv /api']);
+  assert.ok(facts.lockfile.includes('Gemfile.lock'));
+  const withRenovate = makeRepo({ files: { 'package.json': '{"renovate":{}}' } });
+  assert.equal(collectFacts(withRenovate).dependencyUpdates, true);
+});
+
+test('health: commented-out actions are not counted, strictness through extends is unknown', () => {
+  const dir = makeRepo({
+    files: {
+      'tsconfig.json': '{ "extends": "@tsconfig/strictest/tsconfig.json" }',
+      '.github/workflows/ci.yml': `steps:\n  # - uses: actions/checkout@v4\n  - uses: actions/checkout@${'b'.repeat(40)}\n  - uses: docker://alpine@sha256:abc\n  - run: cargo test\n`,
+    },
+  });
+  const facts = collectFacts(dir);
+  assert.equal(facts.ci.unpinnedActions, 0);
+  assert.equal(facts.ci.runsTests, true);
+  assert.equal(facts.tsStrict, 'unknown');
+});
+
+test('scripts print their report when started through a symlinked folder', (t) => {
+  const link = path.join(tmp('forge-link-'), 'plugin');
+  try {
+    fs.symlinkSync(realPluginRoot, link, 'junction');
+  } catch {
+    t.skip('symlinks not permitted here');
+    return;
+  }
+  const dir = makeRepo({ files: { 'README.md': '# x' } });
+  for (const script of ['health.mjs', 'onboard.mjs', 'harden.mjs']) {
+    const r = spawnSync(process.execPath, [path.join(link, 'scripts', script), 'check', dir].filter((a) => !(script === 'health.mjs' && a === 'check')), { encoding: 'utf8', cwd: dir });
+    assert.equal(r.status, 0, script);
+    assert.ok(r.stdout.trim().length > 20, `${script} printed its report`);
+  }
+});
+
+// ---------- guard hook: checks cannot be switched off quietly ----------
+
+const edit = (file, added, removed) => ({ hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: file, new_string: added, ...(removed === undefined ? {} : { old_string: removed }) } });
+const guard = (input, repo = { enrolled: true }) => runScript('check-guard.mjs', { ...setup(repo), input });
+
+test('check-guard flags any, ts-ignore, lint-off comments, skipped tests, strict off and --no-verify', () => {
+  const cases = [
+    [edit('src/a.ts', 'const x: any = load();'), /`any` type/],
+    [edit('src/a.ts', 'return data as any;'), /`any` type/],
+    [edit('src/a.tsx', '// @ts-ignore\nfoo();'), /@ts-ignore/],
+    [edit('src/a.js', '/* eslint-disable no-console */'), /switches the linter/],
+    [edit('app/x.py', 'import y  # type: ignore'), /switches the linter/],
+    [edit('tests/a.test.ts', 'it.skip("books a slot", () => {});'), /skipped or `only` test/],
+    [edit('tests/a.test.ts', 'describe.only("x", () => {});'), /skipped or `only` test/],
+    [{ tool_name: 'Write', tool_input: { file_path: 'tsconfig.json', content: '{ "compilerOptions": { "strict": false } }' } }, /strictness switched off/],
+    [{ tool_name: 'MultiEdit', tool_input: { file_path: 'src/b.ts', edits: [{ old_string: 'a', new_string: 'b' }, { old_string: 'c', new_string: 'let v: any;' }] } }, /`any` type/],
+    [{ tool_name: 'Bash', tool_input: { command: 'git commit -m "x" --no-verify' } }, /--no-verify/],
+    [{ tool_name: 'Bash', tool_input: { command: 'git push --force origin main' } }, /force-push/],
+  ];
+  for (const [input, re] of cases) {
+    const r = guard(input);
+    assert.equal(r.status, 0);
+    const out = JSON.parse(r.stdout).hookSpecificOutput;
+    assert.equal(out.hookEventName, 'PostToolUse');
+    assert.match(out.additionalContext, re, JSON.stringify(input.tool_input));
+    assert.match(out.additionalContext, /^\[forge\] This change/);
+    assert.match(out.additionalContext, /Never switch a check off to get green/);
+  }
+});
+
+test('check-guard stays silent for clean edits, moved code, other files and projects that are not enrolled', () => {
+  const quiet = [
+    edit('src/a.ts', 'const company: string = "x"; // any customer may book'),
+    edit('src/a.ts', 'const x: any = 1;\nconst y = 2;', 'const x: any = 1;'),
+    edit('README.md', 'never use `: any` or @ts-ignore'),
+    edit('src/a.ts', 'it.skip("x")'),
+    edit('types/lib.d.ts', 'declare const x: any;'),
+    { tool_name: 'Bash', tool_input: { command: 'git push --force-with-lease origin feature' } },
+    { tool_name: 'Bash', tool_input: { command: 'npm test' } },
+    { tool_name: 'Read', tool_input: { file_path: 'src/a.ts' } },
+  ];
+  for (const input of quiet) assert.equal(guard(input).stdout, '', JSON.stringify(input.tool_input));
+  assert.equal(guard(edit('src/a.ts', 'const x: any = 1;'), {}).stdout, '');
+  assert.equal(runScript('check-guard.mjs', { ...setup(), input: '{broken' }).stdout, '');
+  assert.equal(runScript('check-guard.mjs', { ...setup(), input: edit('src/a.ts', 'let a: any;'), env: { FORGE_DISABLE: '1' } }).stdout, '');
+});
+
+test('the checks templates are strict: no-explicit-any is an error, CI installs from the lockfile and pins actions', () => {
+  const eslint = fs.readFileSync(path.join(realPluginRoot, 'templates/checks/eslint.config.mjs'), 'utf8');
+  assert.match(eslint, /recommendedTypeChecked/);
+  assert.match(eslint, /'@typescript-eslint\/no-explicit-any': 'error'/);
+  assert.match(eslint, /'@typescript-eslint\/no-floating-promises': 'error'/);
+  assert.match(eslint, /'ts-ignore': true/);
+  const ci = fs.readFileSync(path.join(realPluginRoot, 'templates/checks/ci-node.yml'), 'utf8');
+  for (const step of ['npm ci', 'npm run typecheck', 'npm run lint', 'npm test', 'timeout-minutes: 10']) assert.ok(ci.includes(step), step);
+  for (const m of ci.matchAll(/uses:\s*([^\s#]+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1]);
+});
+
+test('health counts places where a check is switched off', () => {
+  const dir = makeRepo({ files: { 'src/a.ts': 'const a: any = 1;\n// @ts-ignore\nconst b = a as any;\n' } });
+  assert.equal(collectFacts(dir).size.escapes, 3);
+  assert.match(health.run([dir]).text, /3 place\(s\) switch a check off/);
+});

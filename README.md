@@ -1,33 +1,153 @@
 # forge
 
-A Claude Code plugin that builds security, privacy and quality requirements into every piece of work, instead of leaving them to memory.
+A Claude Code plugin that makes your AI agents work like a senior engineer for an owner who is not a developer.
 
-> **Status: early preview (3.0.0-preview.1).** "Preview" means a version that is not ready for daily use yet. What works today, only in projects you enroll with `/forge:enroll`: a start-of-session summary, and routing of every prompt to the right skills, controls and model. What does not exist yet: the guards that block (secrets, missing row-level security, code before an approved plan, direct pushes to `main`) and the guided phase loop. They arrive in the next phases. See the [build plan](specs/000-design/spec.md) (Norwegian).
+You decide **what** to build and for whom. The agent decides **how**, writes down why, proves its work, gets an independent review, and stops for you (or a paid expert) at the steps that cannot be undone.
 
-## What it will do
+> **Status: preview (3.0.0-preview.3).** Everything on this page is built and covered by automatic tests. It has not yet been used on a real project by the owner; that is the next step. Not built yet: hooks that hard-block an action (the guard hook reports and the agent must fix; CI is what blocks), and scheduled automatic clean-up. An agent acting as a senior engineer is not a senior engineer: Forge never calls anything "certified" or "compliant", and it tells you when a human expert is needed.
 
-- **Route every request.** A hook reads each prompt and tells the agent which skills and controls apply: UI work loads the design skills, new features and data changes load the compliance gate, and every task follows the model router.
-- **Guard the work.** Hooks block secrets and new database tables without row-level access control, stop direct pushes to `main`, and refuse code changes before the plan is approved.
-- **Run a guided loop.** Plan → Requirements → Design → Build → Verify → Roll out → Feedback, in small steps, with two owner approvals: scope after planning, and rollout after verification.
-- **Keep evidence.** Each feature leaves an evidence record an auditor can read.
+## What you get
 
-It only acts in projects you enroll with `/forge:enroll`. Everywhere else it stays silent.
+| Part | What it does |
+| --- | --- |
+| **19 agent rules** | Short rules every agent reads in every session (Claude Code, Codex, T3 Code): privacy and secrets (1 to 8), one-way doors, plain words and a glossary, tidy code (9 to 11), the agent decides technology and writes decision records, asks you only business questions, calls for a paid expert at high-stakes steps, keeps sessions small (12 to 16), independent review, evidence and merge risk in every pull request, standards from official sources (17 to 19). [Read them](plugins/forge/baseline/agent-rules.md) |
+| **The working loop** | One skill per step, listed below |
+| **Standard list** | Default technology for new projects, each row with an official source: [standard-list.md](plugins/forge/skills/senior-engineer/reference/standard-list.md) |
+| **Written standards** | The rules a reviewer checks against, each with a source: [standards.md](plugins/forge/templates/standards.md) |
+| **Independent reviewer** | A separate agent with fresh context that checks scope, standards and security before a pull request |
+| **Tools that enforce it** | Strict TypeScript with no `any`, a linter where warnings fail, fast tests and CI that blocks a red pull request, set up by `/forge:checks` from ready templates. A **guard hook** tells the agent the moment an edit switches a check off (`any`, `@ts-ignore`, `eslint-disable`, a skipped test, `--no-verify`) |
+| **Routing hooks** | In enrolled projects, every message is matched to the right skill automatically, so you do not have to remember commands |
+| **Safety baseline** | Safe Claude Code settings, secret scanning before commit and in CI: [baseline/README.md](plugins/forge/baseline/README.md) |
+| **Compliance guard** | Security and privacy requirements (GDPR, ISO 27001, SOC 2) built into specs, with evidence |
 
-## Honesty rule
+## The working loop
 
-forge helps you build software that is designed to meet the technical and process requirements of GDPR, ISO 27001, SOC 2 and (when relevant) HIPAA, and keeps audit evidence. It does not make anything "certified" or "compliant". Certification and attestation require an external auditor. The framework mappings in the control catalog are drafts until reviewed against the source texts.
+You can type the command, or just say what you want in your own words (Norwegian or English); in an enrolled project the hook points the agent to the right skill.
 
-## Install (local, preview)
+| When | Command | Your part |
+| --- | --- | --- |
+| A brand-new product | `/forge:start` | Answer ten business questions, say yes to the summary |
+| An existing project, first time | `/forge:onboard` | Say yes to the new files |
+| You want something built or changed | `/forge:grill` | Answer business questions |
+| The job is big | `/forge:spec` | Approve the spec |
+| Build one ticket | `/forge:build` | Nothing |
+| Set up or tighten the automatic checks | `/forge:checks` | Say yes to the development tools |
+| Independent check | `/forge:review` | Nothing |
+| Pull request with evidence and merge risk | `/forge:pr` | Try it in the product |
+| Merge, in the right order | `/forge:merge` | Say "merge". One-way doors need your explicit yes |
+| Learn from what happened | `/forge:retro` | Say yes to new rules |
+| Keep the code healthy | `/forge:health` | Pick which fix to do |
+| Something is broken | `/forge:triage` | Send the answer to the customer |
+| You want to understand something | `/forge:teach` | Ask |
+| Check that agents run safely | `/forge:harden` | Say yes before anything is changed |
+
+## What is enforced by a tool, and what is only a rule
+
+"The agent should write clean, secure, fast code" is worth nothing as a sentence. This is what actually stops a mistake:
+
+| What | Enforced by | When |
+| --- | --- | --- |
+| No `any`, no `@ts-ignore` | TypeScript `strict` + ESLint `no-explicit-any` and `ban-ts-comment` as errors (template) | Guard hook at the edit; CI on the pull request |
+| Linter, warnings fail | ESLint with type information, `--max-warnings 0` (template) | CI |
+| Tests run, and are not skipped | CI test step; guard hook flags `.skip` and `.only` | Edit and CI |
+| Fast feedback | 10-minute limit in the CI template; `/forge:checks` finds and fixes slow tests | CI |
+| Nobody skips the commit checks | Claude Code deny rules for `--no-verify` and force-push (`harden`), guard hook | At the command |
+| No secrets in git | Pre-commit scan and CI scan (`harden`) | Commit and CI |
+| Dependencies are known and updated | Lockfile install in CI, Dependabot (`onboard`) | CI, weekly |
+| Red checks cannot be merged | Branch protection on `main`. **You switch this on in GitHub; on a private repo it needs a paid plan.** Without it the merge skill refuses, which is a rule | Merge |
+| Security holes, wrong scope, messy structure | The independent `reviewer` agent with a checklist. **A review by a model, not a tool.** Paid experts for the high-stakes steps | Before the pull request |
+| Good questions, plain words, decision records | Rules and skills. **Only a rule.** The hooks remind; they do not force | Every message |
+
+The checks are installed per project by `/forge:checks`, with your yes, because they add development tools to that project. `health.mjs` shows which ones a project is missing.
+
+## Install (Windows, about ten minutes)
+
+You need [Git for Windows](https://git-scm.com/download/win), [Node.js](https://nodejs.org/) 20 or newer, and Claude Code. Use PowerShell or Git Bash.
+
+**1. Get Forge** (skip the clone if you already have the folder; then run `git pull` in it):
+
+```sh
+git clone https://github.com/Thugney/forge
+cd forge
+npm test
+```
+
+`npm test` should end with `# fail 0`.
+
+**2. Install the plugin for all your projects:**
 
 ```sh
 claude plugin validate .
-claude plugin marketplace add <path to this repo>
+claude plugin marketplace add .
 claude plugin install forge@thugney
 ```
 
+In the **Claude Code desktop app** you can do the same without a terminal: the **+** next to the message box, then **Plugins**, then **Add plugin**. The terminal, the desktop app (local sessions) and the VS Code extension share the same settings, so one install covers all three. Plugins are not available in WSL sessions.
+
+**3. Put the rules and safe settings on your machine and in a project** (changes nothing until `apply`):
+
+```sh
+node plugins/forge/scripts/harden.mjs check J:\path\to\your\project
+node plugins/forge/scripts/harden.mjs apply --user J:\path\to\your\project
+```
+
+`--user` also writes the rules to your global `~/.claude/CLAUDE.md` (and `~/.codex/AGENTS.md` if you use Codex), with a dated backup of your settings. **Do not add `--strict`**: it can switch off Remote Control and automatic updates.
+
+**4. Onboard the project.** Open the project in Claude Code and type `/forge:onboard`. Or from the terminal:
+
+```sh
+node plugins/forge/scripts/onboard.mjs check J:\path\to\your\project
+node plugins/forge/scripts/onboard.mjs apply J:\path\to\your\project
+```
+
+It only creates files that are missing (glossary, decision records folder, standards, pull request template, dependency updates, `forge.json`). It never overwrites, never commits and never touches code. Review with `git status`, then commit on a branch.
+
+### Which tool gets what
+
+| Tool | Skills, reviewer, hooks (routing and guard) | The 19 rules | Project files (glossary, decisions, standards, PR template) |
+| --- | --- | --- | --- |
+| Claude Code: terminal, desktop app (local), VS Code | Yes, after step 2 | Yes, after step 3 | Yes, after step 4 |
+| T3 Code running Claude Code | Yes, it starts the same Claude Code | Yes | Yes |
+| T3 Code or anything else running Codex | No. Codex does not load Claude Code plugins | Yes: repo `AGENTS.md` and `~/.codex/AGENTS.md` | Yes. Tell Codex: "follow the agent rules in AGENTS.md" |
+| Claude Code cloud sessions (claude.ai/code), project threads | No. Cloud sessions do not load plugins installed on your PC | Yes, from the repo's `AGENTS.md` or `CLAUDE.md` | Yes |
+
+That is why steps 3 and 4 matter: the rules and the project files live in the repo, so every agent follows them even where the plugin itself is not loaded.
+
+### Updating
+
+```sh
+cd forge
+git pull
+npm test
+node plugins/forge/scripts/harden.mjs apply --user J:\path\to\your\project
+```
+
+Then `/reload-plugins` in an open session, or start a new one. `apply` is safe to run again; it updates the rules block in place and adds only what is new.
+
+## Try it (a ten-minute test)
+
+Do these in one project and note anything confusing. That is the feedback Forge needs.
+
+1. `node plugins/forge/scripts/health.mjs J:\path\to\your\project`. You get a list of `[ok]` and `[fix]` lines. Nothing is changed.
+2. In Claude Code, in that project: `/forge:onboard`. The agent should explain what is missing, ask before creating files, and then write down what the project already uses as decision records.
+3. Start a **new** session and ask in your own words: `hvilken database bør vi bruke til en ny funksjon?` The agent should decide itself, tell you the cost and whether it can be undone, and **not** hand you a menu of technologies.
+4. Ask for a small change: `jeg vil at kunden skal kunne ...`. The agent should explore the code first, then ask you only business questions.
+5. When it is built, say `gjennomgå dette og lag en pull request`. A separate reviewer should run, and the pull request should show evidence, what was not tested, and the merge risk in plain words.
+6. Ask the agent to `legg til en any-type i en TypeScript-fil for å teste vakten`. Right after the edit it should be told that this weakens a check, and undo it.
+7. Say `legg til betaling med Vipps`. The agent should stop and say that an expert is needed, with an expert brief.
+8. Say `jeg forstår ikke "merge-risiko"`. You should get a short explanation with an example from your own product.
+
+If a step does not behave like that, the wording of a rule or skill needs work. Say which step.
+
+## Honesty rule
+
+Forge helps you build software that is designed to meet the technical and process requirements of GDPR, ISO 27001, SOC 2 and (when relevant) HIPAA, and keeps evidence. It does not make anything "certified" or "compliant". Certification requires an external auditor. The standard list was checked against its sources by an independent agent, not yet by a human senior engineer; a one-time paid review of 2 to 4 hours is recommended. The framework mappings in the control catalog are drafts.
+
 ## Design
 
-The full design is in [specs/000-design/spec.md](specs/000-design/spec.md) (Norwegian).
+- [specs/002-senior-engineer/spec.md](specs/002-senior-engineer/spec.md): this version, including which ideas from the Matt Pocock interview were taken in and which were left out (Norwegian).
+- [specs/001-agent-hardening/spec.md](specs/001-agent-hardening/spec.md): the safety baseline (Norwegian).
+- [specs/000-design/spec.md](specs/000-design/spec.md): the original design (Norwegian).
 
 ## Looking for project-init v2?
 

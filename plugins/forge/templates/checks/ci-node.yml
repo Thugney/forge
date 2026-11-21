@@ -1,0 +1,38 @@
+# Checks on every pull request and on main. Red means no merge.
+# From the Forge checks template. Adjust the script names to the ones in package.json.
+# Actions are pinned to a full commit SHA; Dependabot keeps them current.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    # The whole run must stay fast. If it gets near this limit, speed the tests up; do not raise the limit.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json # reads "engines.node"; or use: node-version: lts/*
+          cache: npm
+      - name: Install exactly what the lockfile says
+        run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Linter (warnings fail)
+        run: npm run lint
+      - name: Tests
+        run: npm test

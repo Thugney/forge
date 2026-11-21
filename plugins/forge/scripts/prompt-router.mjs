@@ -6,10 +6,10 @@ import { readInput, emitContext, failOpen, dataDir } from './lib/io.mjs';
 import {
   findProjectRoot, isEnrolled, readEnrollment, readProfile, enabledFrameworks, pluginName,
 } from './lib/project.mjs';
-import { classify } from './lib/classify.mjs';
+import { classify, classifyWork } from './lib/classify.mjs';
 import { activeControlIds } from './lib/catalog.mjs';
 
-const MAX_CHARS = 1200;
+const MAX_CHARS = 1500;
 const GATE_TAGS = ['feature', 'personal-data', 'db-schema', 'api', 'auth', 'logging', 'third-party', 'ai', 'deps', 'infra'];
 const NEW_PROJECT = /(nytt prosjekt|new project|start(e|er)? (et|ett) (nytt )?prosjekt|start(ing)? a (new )?project|begynne p[åa] et nytt prosjekt)/;
 
@@ -40,32 +40,55 @@ function firstEnrollSuggestion(sessionId) {
   return true;
 }
 
-function buildText(name, tags, controlIds, hasFrameworks) {
-  const lines = [];
-  const lead = tags.length ? `[${name}] Treff: ${tags.join(', ')}.` : `[${name}]`;
-  lines.push(lead);
-  let n = 1;
-  const add = (t) => lines.push(`${n++}. ${t}`);
-  if (tags.includes('ui')) {
-    add('UI: last skills `ui-ux-pro-max` og `impeccable` før du skriver UI-kode.');
-  }
-  if (tags.some((t) => GATE_TAGS.includes(t))) {
-    add(`Krav: last skill \`${name}:compliance-guard\` i modus gate FØR du skriver spec eller kode.`);
-    if (controlIds.length) {
-      let shown = controlIds;
-      let extra = '';
-      if (controlIds.length > 14) {
-        shown = controlIds.slice(0, 14);
-        extra = ` (+${controlIds.length - 14} til)`;
-      }
-      lines.push(`   Aktive kontroller: ${shown.join(', ')}${extra}.`);
-    } else if (!hasFrameworks) {
-      lines.push('   Ingen rammeverk er valgt ennå; de velges i fase Krav.');
+const WORK_LINES = {
+  'high-stakes': (n) => `Høy innsats (regel 9 og 15): stopp før noe når ekte kunder eller penger. Merk «Needs expert review» og skriv ekspertbrief (skill \`${n}:senior-engineer\`).`,
+  decision: (n) => `Teknologivalg: du bestemmer selv med beslutningsstigen (skill \`${n}:senior-engineer\`) og skriver beslutningsnotat. Spør aldri eieren om teknologi; si kostnad og om det kan angres.`,
+  bug: (n) => `Feil meldt: skill \`${n}:triage\`. Gjenskap feilen før du retter.`,
+  review: (n) => `Gjennomgang: skill \`${n}:review\` med en fersk \`reviewer\`-subagent, ikke denne økten.`,
+  pr: (n) => `Pull request: skill \`${n}:pr\` (bevis og merge-risiko i klarspråk).`,
+  merge: (n) => `Merge: skill \`${n}:merge\`. Grønne sjekker først; en enveisdør krever eget ja fra eieren.`,
+  retro: (n) => `Lærdom: skill \`${n}:retro\`. Gjør gjentatte feil om til automatiske sjekker.`,
+  checks: (n) => `Automatiske sjekker: skill \`${n}:checks\` (streng TypeScript uten any, linter der advarsler feiler, raske tester, CI). Slå aldri av en sjekk for å få grønt.`,
+  health: (n) => `Helsesjekk: skill \`${n}:health\`. Bare les; høyst tre funn; rett ingenting uten ja.`,
+  learn: (n) => `Eieren vil forstå: skill \`${n}:teach\`. Klarspråk, ett steg om gangen.`,
+};
+
+const MAX_WORK_LINES = 3;
+
+/**
+ * Bygger teksten. Det viktigste står først, så et kutt aldri tar det:
+ * høy innsats, spec først, krav, UI, andre steg i løkka (høyst tre), modell sist.
+ * Blir teksten for lang, krympes listen over kontroller før noe annet.
+ */
+function buildText(name, tags, controlIds, hasFrameworks, work = []) {
+  const all = [...tags, ...work];
+  const lead = all.length ? `[${name}] Treff: ${all.join(', ')}.` : `[${name}]`;
+  const gate = tags.some((t) => GATE_TAGS.includes(t));
+  const render = (maxControls) => {
+    const lines = [lead];
+    let n = 1;
+    const add = (t) => lines.push(`${n++}. ${t}`);
+    if (work.includes('high-stakes')) add(WORK_LINES['high-stakes'](name));
+    if (tags.includes('feature')) {
+      add(`Spec først: ingen kode før eieren har godkjent omfanget. Avklar med skill \`${name}:grill\` (bare forretningsspørsmål); stor jobb via \`${name}:spec\`, liten via \`${name}:build\`.`);
     }
-  }
-  add(`Modell: følg \`${name}:model-router\`. Si fra én gang hvis økten står på feil modell.`);
-  if (tags.includes('feature')) add('Spec først: ingen kode før eieren har godkjent omfanget.');
-  let text = lines.join('\n');
+    if (gate) {
+      add(`Krav: last skill \`${name}:compliance-guard\` i modus gate FØR du skriver spec eller kode.`);
+      if (controlIds.length && maxControls > 0) {
+        const shown = controlIds.slice(0, maxControls);
+        const extra = controlIds.length > shown.length ? ` (+${controlIds.length - shown.length} til)` : '';
+        lines.push(`   Aktive kontroller: ${shown.join(', ')}${extra}.`);
+      } else if (!controlIds.length && !hasFrameworks) {
+        lines.push('   Ingen rammeverk er valgt ennå; de velges i fase Krav.');
+      }
+    }
+    if (tags.includes('ui')) add('UI: last skills `ui-ux-pro-max` og `impeccable` før du skriver UI-kode.');
+    for (const w of work.filter((x) => x !== 'high-stakes').slice(0, MAX_WORK_LINES)) add(WORK_LINES[w](name));
+    add(`Modell: følg \`${name}:model-router\`. Si fra én gang hvis økten står på feil modell.`);
+    return lines.join('\n');
+  };
+  let text = render(14);
+  for (const max of [6, 0]) if (text.length > MAX_CHARS) text = render(max);
   if (text.length > MAX_CHARS) text = `${text.slice(0, MAX_CHARS - 1)}…`;
   return text;
 }
@@ -81,7 +104,7 @@ failOpen('prompt-router', () => {
   if (!isEnrolled(root)) {
     if (NEW_PROJECT.test(prompt.toLowerCase()) && firstEnrollSuggestion(input.session_id)) {
       emitContext('UserPromptSubmit',
-        `[${name}] Dette ser ut som et nytt prosjekt. Foreslå for eieren å melde det inn med /${name}:enroll (valgfritt, én gang).`);
+        `[${name}] Dette ser ut som et nytt prosjekt. Foreslå for eieren å starte med /${name}:start (helt nytt) eller /${name}:onboard (finnes kode fra før). Valgfritt, én gang.`);
     }
     return;
   }
@@ -89,10 +112,11 @@ failOpen('prompt-router', () => {
   if (prompt.trimStart().startsWith('/')) return;
 
   const tags = classify(prompt);
+  const work = classifyWork(prompt);
   const enrollment = readEnrollment(root);
   const profile = readProfile(root);
   const frameworks = enabledFrameworks(enrollment, profile);
   const gate = tags.some((t) => GATE_TAGS.includes(t));
   const ids = gate ? activeControlIds(tags, frameworks, profile) : [];
-  emitContext('UserPromptSubmit', buildText(name, tags, ids, frameworks.length > 0));
+  emitContext('UserPromptSubmit', buildText(name, tags, ids, frameworks.length > 0, work));
 });

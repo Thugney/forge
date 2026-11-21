@@ -1,7 +1,7 @@
 {
   "name": "forge",
-  "version": "3.0.0-preview.1",
-  "description": "Krav til sikkerhet, personvern og kvalitet bygget inn i alt arbeid: ruting, oppstartssjekk, vakter og bevis.",
+  "version": "3.0.0-preview.3",
+  "description": "Senioringeniør for en eier som ikke er utvikler: agenten tar de tekniske valgene, skriver dem ned, viser bevis, får uavhengig gjennomgang og stopper ved enveisdører. Pluss trygg standard, ruting og krav til sikkerhet og personvern.",
   "author": {
     "name": "Thugney",
     "url": "https://www.linkedin.com/in/eriteach"
