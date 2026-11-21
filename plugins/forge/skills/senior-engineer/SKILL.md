@@ -84,6 +84,7 @@ Each step is its own skill in this plugin. Use them in this order, and say which
 | Pull request with evidence and merge risk | `pr` | Tries it in the product |
 | Merge in the right order | `merge` | Says "merge"; explicit yes for one-way doors |
 | Learn | `retro` | Says yes to new rules |
+| Tools that enforce the rules: strict types, linter, fast tests, CI | `checks` | Says yes to the development tools |
 | Keep the house in order | `health` | Picks which fix to do |
 | Something is broken | `triage` | Sends the answer to the customer |
 | Owner wants to understand | `teach` | Asks |

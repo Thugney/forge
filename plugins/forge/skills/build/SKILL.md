@@ -20,8 +20,9 @@ One task or ticket per session (agent rule 16). If this session already holds a 
 - Write or update the test that shows the behaviour **from outside the module** first, see it fail, then make it pass. If a test is truly not possible, say why and how it was checked instead.
 - Stay inside the ticket. Something else looks broken: note it for the owner, do not fix it here.
 - Use glossary words for names. Put logic where related logic already lives; do not copy a block that exists.
-- A technical choice comes up: decide with the ladder and write a decision record if it is hard to undo (skill `senior-engineer`). A new dependency needs the owner's yes.
-- Never weaken a check to get green: no skipped tests, no `any`, no disabled lint rules, no `--no-verify`.
+- A technical choice comes up: decide with the ladder and write a decision record if it is hard to undo (skill `senior-engineer`). A new dependency needs the owner's yes: tell them what it is for, what it costs, its licence and who maintains it, not how it works.
+- Never weaken a check to get green: no skipped tests, no `any`, no disabled lint rules, no `--no-verify`. In an enrolled project a guard hook reports this the moment it happens. If the project has no linter, type check, tests or CI yet, say so and propose skill `checks`.
+- While building, run the tests for what you changed after each step; they must take seconds. Run everything before the pull request.
 
 ## 3. Verify (switch to high effort here)
 

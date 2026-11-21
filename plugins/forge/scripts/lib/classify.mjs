@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 export const TAGS = ['ui', 'feature', 'personal-data', 'db-schema', 'api', 'auth', 'logging', 'third-party', 'ai', 'deps', 'infra'];
 
 /** Steg i arbeidsløkka. Rekkefølgen er prioritet: det viktigste først. */
-export const WORK_TAGS = ['high-stakes', 'decision', 'bug', 'review', 'pr', 'merge', 'retro', 'health', 'learn'];
+export const WORK_TAGS = ['high-stakes', 'decision', 'bug', 'review', 'pr', 'merge', 'retro', 'checks', 'health', 'learn'];
 
 const cache = {};
 function load(name) {

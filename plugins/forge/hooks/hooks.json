@@ -1,13 +1,48 @@
 {
-  "description": "Ruting og oppstartssjekk. Stille i prosjekter som ikke er meldt inn.",
+  "description": "Ruting, oppstartssjekk og vakt mot å slå av sjekker. Stille i prosjekter som ikke er meldt inn.",
   "hooks": {
     "SessionStart": [
-      { "hooks": [ { "type": "command", "command": "node",
-          "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/session-start.mjs"], "timeout": 5 } ] }
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/session-start.mjs"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
     ],
     "UserPromptSubmit": [
-      { "hooks": [ { "type": "command", "command": "node",
-          "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/prompt-router.mjs"], "timeout": 5 } ] }
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/prompt-router.mjs"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/check-guard.mjs"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

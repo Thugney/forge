@@ -41,7 +41,7 @@ Change nothing before the owner says yes. An automatic check that needs a new de
 
 ## 4. Apply
 
-One small pull request: the standards line, the check, and proof that the check fails on the old mistake and passes on the fix. If a new check fails on existing code, do not switch it off and do not rewrite the codebase: turn it on for new code, list the old places in an issue.
+One small pull request (skill `checks` for the tooling): the standards line, the check, and proof that the check fails on the old mistake and passes on the fix. If a new check fails on existing code, do not switch it off and do not rewrite the codebase: turn it on for new code, list the old places in an issue.
 
 ## 5. Keep it light
 

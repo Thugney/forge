@@ -1,4 +1,5 @@
 // Helsesjekk: målbare fakta om repoet. Endrer ingenting. `--json` gir maskinlesbart svar.
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectFacts, gitRoot, BIG_FILE_LINES } from './lib/facts.mjs';
@@ -35,9 +36,13 @@ export function report(f) {
   }
   if (f.node) {
     say(f.node.test ? 'ok' : 'fix', f.node.test ? 'package.json has a test script.' : 'package.json has no test script.');
-    say(f.node.lint ? 'ok' : 'fix', f.node.lint ? 'package.json has a lint script.' : 'package.json has no lint script (no linter).');
+    say(f.node.lint ? 'ok' : 'fix', f.node.lint ? 'package.json has a lint script.' : `package.json has no lint script (no linter). Set one up with /${name}:checks.`);
+    if (f.tsStrict !== null) say(f.node.typecheck ? 'ok' : 'fix', f.node.typecheck ? 'package.json runs the type check.' : 'TypeScript is used, but no script runs the type check (tsc).');
+  } else if (f.size.codeFiles >= 10) {
+    say(f.lintConfig ? 'ok' : 'fix', f.lintConfig ? 'A linter is configured.' : `No linter configuration found. Set one up with /${name}:checks.`);
   }
   if (f.tsStrict === true) say('ok', 'TypeScript strict mode is on.');
+  else if (f.tsStrict === 'unknown') say('info', 'TypeScript settings come from a shared configuration; could not tell whether strict mode is on.');
   else if (f.tsStrict === false) say('fix', 'TypeScript is used without "strict": true: the type checker misses most mistakes.');
   if (f.size.codeFiles && !f.envExample) say('info', 'No .env.example: agents cannot see which settings exist without reading secrets.');
 
@@ -50,6 +55,7 @@ export function report(f) {
     say('fix', `${s.bigFiles} file(s) over ${BIG_FILE_LINES} lines. Large files fill an agent's context and hide duplication. Largest:`);
     for (const b of s.largest.filter((x) => x.lines > BIG_FILE_LINES)) out.push(`       ${b.file} (${b.lines} lines)`);
   } else if (s.codeFiles) say('ok', `No code file over ${BIG_FILE_LINES} lines.`);
+  if (s.escapes) say(s.escapes > 20 ? 'fix' : 'info', `${s.escapes} place(s) switch a check off (any, @ts-ignore, eslint-disable, skipped tests). This number should only go down.`);
   if (s.todos) say('info', `${s.todos} TODO/FIXME marker(s) in code.`);
 
   const fixes = out.filter((l) => l.startsWith('[fix]')).length;
@@ -67,7 +73,17 @@ export function run(argv, { cwd = process.cwd() } = {}) {
   return { code: 0, text: json ? JSON.stringify(facts, null, 2) : `Health check of ${root}\n\n${report(facts)}` };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** True when this file was started directly. Real paths, so symlinks, junctions and drive-letter case do not matter. */
+function startedDirectly() {
+  try {
+    const norm = (p) => (process.platform === 'win32' ? fs.realpathSync(p).toLowerCase() : fs.realpathSync(p));
+    return Boolean(process.argv[1]) && norm(process.argv[1]) === norm(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (startedDirectly()) {
   try {
     const r = run(process.argv.slice(2));
     process.stdout.write(`${r.text}\n`);

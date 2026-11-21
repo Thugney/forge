@@ -10,7 +10,7 @@ The owner does not read code. Trust comes from an independent reviewer, automati
 
 ## 1. Who reviews
 
-Never review in the session that wrote the code: it is biased toward its own work. Start the plugin's `reviewer` subagent (fresh context, high effort) and give it only: the request or spec, the base branch, and this skill. If subagents are not available (for example in Codex), tell the owner to open a new session and ask it to "review the current changes with the Forge review rules".
+Never review in the session that wrote the code: it is biased toward its own work. Start the plugin's `reviewer` subagent (fresh context, high effort). It cannot load skills itself, so put in its prompt: the request or spec, the base branch, the text of sections 2 to 6 below, and the path to the checklist, `${CLAUDE_PLUGIN_ROOT}/skills/review/checklists/security.md`, which it reads itself. Give it nothing else: not your own summary of the change, and not your opinion of it. If subagents are not available (for example in Codex), tell the owner to open a new session and ask it to "review the current changes with the Forge review rules".
 
 If you are the reviewer: you only read. You do not fix.
 
@@ -33,9 +33,9 @@ Check against the written standards only, and cite the rule number (S5, T2). Als
 
 ## 5. Pass 3: security
 
-Work through `checklists/security.md`: the four threat-model questions, then the checklist. For a change to an AI feature, also the AI section. In Claude Code you may also run the built-in `/security-review` and add its findings; it does not replace this pass.
+Work through `${CLAUDE_PLUGIN_ROOT}/skills/review/checklists/security.md`: the four threat-model questions, then the checklist. For a change to an AI feature, also the AI section. In Claude Code you may also run the built-in `/security-review` and add its findings; it does not replace this pass.
 
-Stop and mark **Needs expert review** (agent rule 15) when the change touches payments or card data, cash register or bookkeeping rules, legal advice, sensitive personal data, the first real launch, or AI that talks to the public.
+Stop and mark **Needs expert review** (agent rule 15) when the change touches payments or card data, login or access control, how personal data is stored, cash register or bookkeeping rules, legal advice, sensitive personal data, the first real launch, or AI that talks to the public.
 
 ## 6. Verdict (output format)
 

@@ -7,7 +7,8 @@ import { readJsonSafe, pluginName, pluginRoot } from './project.mjs';
 const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py', '.php', '.go', '.cs', '.java', '.kt', '.rb', '.rs', '.swift', '.sql', '.vue', '.svelte']);
 const SKIP_DIR = /(^|\/)(node_modules|vendor|dist|build|out|coverage|\.next|\.venv|venv|__pycache__|external|third_party)\//;
 const GENERATED = /(\.min\.(js|css)$|\.d\.ts$|\.generated\.|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$)/;
-const TEST_FILE = /((^|\/)(tests?|__tests__|spec|e2e)\/|\.(test|spec)\.[a-z]+$|(^|\/)test_[^/]+\.py$|_test\.(go|py)$)/i;
+const TEST_FILE = /((^|\/)(tests?|__tests__|specs?|e2e)\/|(^|\/)[^/]*\.tests?\/|\.(test|spec)\.[a-z]+$|(^|\/)test_[^/]+\.py$|(^|\/)tests\.py$|_test\.(go|py|rb)$|(Tests?|Spec)\.(java|kt|cs)$)/i;
+const NOT_PRODUCT = /(^|\/)(fixtures?|examples?|samples?|docs?|templates?|prototypes?)\//i;
 const MAX_FILES = 6000;
 const MAX_BYTES = 1024 * 1024;
 export const BIG_FILE_LINES = 500;
@@ -22,6 +23,8 @@ const ECOSYSTEMS = [
   { file: 'Gemfile', eco: 'bundler' },
   { file: 'Dockerfile', eco: 'docker' },
 ];
+// Lockfiler som har sitt eget Dependabot-økosystem.
+const LOCK_ECO = { 'uv.lock': 'uv', 'bun.lock': 'bun', 'bun.lockb': 'bun' };
 
 export function gitRoot(cwd) {
   const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8' });
@@ -31,7 +34,7 @@ export function gitRoot(cwd) {
 }
 
 function trackedFiles(root) {
-  const r = spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.error || r.status !== 0) return [];
   return r.stdout.split('\0').filter(Boolean);
 }
@@ -49,7 +52,11 @@ const read = (root, rel) => {
 function tsStrict(root, files) {
   const configs = files.filter((f) => /(^|\/)tsconfig(\.[a-z]+)?\.json$/.test(f) && !SKIP_DIR.test(f));
   if (!configs.length) return null;
-  return configs.some((f) => /"strict"\s*:\s*true/.test(read(root, f)));
+  const texts = configs.map((f) => read(root, f));
+  if (texts.some((t) => /"strict"\s*:\s*true/.test(t))) return true;
+  // Strenghet kan komme fra en delt konfigurasjon (extends). Da vet vi ikke.
+  if (texts.some((t) => /"extends"\s*:/.test(t) && !/"strict"\s*:\s*false/.test(t))) return 'unknown';
+  return false;
 }
 
 function rulesState(root) {
@@ -58,12 +65,12 @@ function rulesState(root) {
   const end = `<!-- ${name}:agent-rules:end -->`;
   let current = '';
   try {
-    current = fs.readFileSync(path.join(pluginRoot(), 'baseline', 'agent-rules.md'), 'utf8').trim();
+    current = fs.readFileSync(path.join(pluginRoot(), 'baseline', 'agent-rules.md'), 'utf8').replace(/\r\n/g, '\n').trim();
   } catch {
     current = '';
   }
   for (const rel of ['AGENTS.md', 'CLAUDE.md', path.join('.claude', 'CLAUDE.md')]) {
-    const text = read(root, rel);
+    const text = read(root, rel).replace(/\r\n/g, '\n');
     const a = text.indexOf(start);
     const b = text.indexOf(end);
     if (a === -1 || b === -1 || b < a) continue;
@@ -80,18 +87,24 @@ export function collectFacts(root) {
   const lower = new Set(all.map((f) => f.toLowerCase()));
   const has = (rel) => lower.has(rel.toLowerCase()) || exists(root, rel);
 
+  const fileSet = new Set(files);
   const ecosystems = [];
   for (const f of files) {
     const base = path.posix.basename(f);
     const hit = ECOSYSTEMS.find((e) => e.file === base);
     if (!hit) continue;
     if (f.split('/').length > 3) continue; // høyst to mapper ned
-    const dir = `/${path.posix.dirname(f) === '.' ? '' : path.posix.dirname(f)}`;
-    if (!ecosystems.some((e) => e.eco === hit.eco && e.dir === dir)) ecosystems.push({ eco: hit.eco, dir });
+    if (TEST_FILE.test(f) || NOT_PRODUCT.test(f)) continue; // testdata og eksempler er ikke produktet
+    const folder = path.posix.dirname(f) === '.' ? '' : path.posix.dirname(f);
+    const dir = `/${folder}`;
+    const lock = Object.keys(LOCK_ECO).find((l) => fileSet.has(folder ? `${folder}/${l}` : l));
+    const eco = lock && ['npm', 'pip'].includes(hit.eco) ? LOCK_ECO[lock] : hit.eco;
+    if (!ecosystems.some((e) => e.eco === eco && e.dir === dir)) ecosystems.push({ eco, dir });
   }
 
   const workflows = files.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f));
-  const workflowText = workflows.map((f) => read(root, f)).join('\n');
+  // Kommentarlinjer teller ikke (en utkommentert «# uses:» er ikke i bruk).
+  const workflowText = workflows.map((f) => read(root, f)).join('\n').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   if (workflows.length) ecosystems.push({ eco: 'github-actions', dir: '/' });
 
   const pkg = readJsonSafe(path.join(root, 'package.json')) || {};
@@ -112,6 +125,7 @@ export function collectFacts(root) {
   const code = files.filter((f) => CODE_EXT.has(path.posix.extname(f).toLowerCase()) && !GENERATED.test(f)).slice(0, MAX_FILES);
   let lines = 0;
   let todos = 0;
+  let escapes = 0;
   const sizes = [];
   let testFiles = 0;
   for (const f of code) {
@@ -127,6 +141,7 @@ export function collectFacts(root) {
     const n = text.split('\n').length;
     lines += n;
     todos += (text.match(/\b(TODO|FIXME|HACK|XXX)\b/g) || []).length;
+    escapes += (text.match(/(:\s*any\b|\bas\s+any\b|@ts-(ignore|nocheck)\b|eslint-disable|#\s*type:\s*ignore|\b(describe|it|test)\.skip\s*\()/g) || []).length;
     // Migrasjoner er historikk som ikke skal endres; de teller ikke som «store filer».
     if (!TEST_FILE.test(f) && !/(^|\/)migrations?\//i.test(f)) sizes.push({ file: f, lines: n });
   }
@@ -150,15 +165,17 @@ export function collectFacts(root) {
     ci: {
       workflows: workflows.length,
       secretScan: /gitleaks|trufflehog|secret-scanning/i.test(workflowText),
-      runsTests: /\b(npm (run )?test|npm run test|pnpm (run )?test|yarn test|pytest|go test|phpunit|node --test|vitest|playwright)\b/i.test(workflowText),
-      unpinnedActions: (workflowText.match(/uses:\s*[^\s#@]+@(?![0-9a-f]{40}\b)[^\s#]+/g) || []).filter((u) => !/uses:\s*\.\//.test(u)).length,
+      runsTests: /\b(npm (run )?test|pnpm (run )?test|yarn (run )?test|bun (run )?test|deno test|pytest|tox|go test|cargo test|dotnet test|mvn |gradlew? |phpunit|rspec|jest|node --test|vitest|playwright|make test)/i.test(workflowText),
+      unpinnedActions: (workflowText.match(/uses:\s*[^\s#@]+@(?![0-9a-f]{40}\b)[^\s#]+/g) || []).filter((u) => !/uses:\s*(\.\/|docker:\/\/)/.test(u)).length,
     },
-    dependencyUpdates: has('.github/dependabot.yml') || has('.github/dependabot.yaml') || has('renovate.json') || has('.github/renovate.json') || has('.renovaterc.json'),
-    lockfile: ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'poetry.lock', 'uv.lock', 'composer.lock', 'go.sum', 'Cargo.lock']
+    dependencyUpdates: ['.github/dependabot.yml', '.github/dependabot.yaml', 'renovate.json', 'renovate.json5', '.renovaterc', '.renovaterc.json', '.renovaterc.json5', '.github/renovate.json', '.github/renovate.json5', '.gitlab/renovate.json']
+      .some((p) => has(p)) || Boolean(pkg.renovate),
+    lockfile: ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb', 'poetry.lock', 'uv.lock', 'Pipfile.lock', 'requirements.txt', 'composer.lock', 'go.sum', 'Cargo.lock', 'Gemfile.lock']
       .filter((l) => files.some((f) => path.posix.basename(f) === l)),
     node: exists(root, 'package.json')
       ? { test: hasScript(/^test/), lint: hasScript(/lint/), typecheck: hasScript(/type-?check|^tsc$/) || /tsc\b/.test(Object.values(scripts).join(' ')) }
       : null,
+    lintConfig: files.some((f) => /(^|\/)(eslint\.config\.[cm]?[jt]s|\.eslintrc(\.[a-z]+)?|biome\.jsonc?|ruff\.toml|\.ruff\.toml|phpstan\.neon(\.dist)?|\.golangci\.ya?ml)$/.test(f)) || /\[tool\.ruff/.test(read(root, 'pyproject.toml')) || Boolean(pkg.eslintConfig),
     tsStrict: tsStrict(root, files),
     size: {
       codeFiles: code.length,
@@ -166,6 +183,7 @@ export function collectFacts(root) {
       lines,
       testFiles,
       todos,
+      escapes,
       bigFiles: sizes.filter((s) => s.lines > BIG_FILE_LINES).length,
       largest: sizes.slice(0, 5),
     },

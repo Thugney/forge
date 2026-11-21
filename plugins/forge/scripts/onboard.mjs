@@ -99,7 +99,17 @@ export function run(argv, { cwd = process.cwd() } = {}) {
   return { code: 0, text: out.join('\n') };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** True when this file was started directly. Real paths, so symlinks, junctions and drive-letter case do not matter. */
+function startedDirectly() {
+  try {
+    const norm = (p) => (process.platform === 'win32' ? fs.realpathSync(p).toLowerCase() : fs.realpathSync(p));
+    return Boolean(process.argv[1]) && norm(process.argv[1]) === norm(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (startedDirectly()) {
   try {
     const r = run(process.argv.slice(2));
     process.stdout.write(`${r.text}\n`);

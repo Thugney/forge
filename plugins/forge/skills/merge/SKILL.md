@@ -24,7 +24,7 @@ All must be true. If one is not, do not merge it; say which point failed in plai
 1. Read what each one touches (files, database migrations, shared settings).
 2. Merge first what others depend on: database migrations and shared modules before the features that use them. Follow "Depends on" in the tickets.
 3. Small two-way doors before large ones. One-way doors last, one at a time.
-4. After each merge, update the next branch from `main` and wait for its checks again. Two pull requests that were each green can break each other.
+4. After each merge, update the next branch from `main` (merge `main` into it, or GitHub's "Update branch"; never rebase or force-push) and wait for its checks again. Two pull requests that were each green can break each other.
 5. If two touch the same lines, do not guess: resolve the conflict on the branch, run the checks, and tell the owner what was combined.
 
 ## 3. Merge
@@ -35,6 +35,6 @@ Use the repo's merge method (squash unless the repo says otherwise). Never force
 
 - Watch `main`: the checks, and the deploy if the project deploys from CI. Try the "for the owner to try" steps on the deployed product when you can reach it.
 - If `main` or the product breaks: for a two-way door, open a revert pull request at once and tell the owner. For a one-way door, stop and tell the owner before doing anything more.
-- Close the ticket, tick it off in the spec, delete the merged branch.
+- Close the ticket and tick it off in the spec. Delete the merged branch only if the owner has said so or the repo does it automatically.
 - Tell the owner in two lines: what is live now, and what to keep an eye on.
 - After a spec's last ticket, or after anything that went wrong: skill `retro`.

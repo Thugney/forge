@@ -10,6 +10,7 @@ The owner decides from the pull request text, not from the code. So the text mus
 
 ## 1. Before opening
 
+- Committing and pushing follow the repo's own rules. Where they say "ask first", ask the owner once for the whole task, not per commit.
 - The independent review is done (skill `review`) and its "must fix" findings are fixed.
 - The checks have been run **after the last change**. Old results do not count.
 - The branch holds one piece of work. Unrelated changes go in their own pull request.

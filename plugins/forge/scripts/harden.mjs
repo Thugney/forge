@@ -133,15 +133,23 @@ export function settingsRisks(settings, label) {
 }
 
 /** Inserts or replaces a marked block. */
-export function upsertBlock(text, body, name) {
+export function upsertBlock(original, body, name) {
+  // Windows checkouts often use CRLF. Compare and build with LF, then write back in the file's own line ending.
+  const eol = original.includes('\r\n') ? '\r\n' : '\n';
+  const text = original.replace(/\r\n/g, '\n');
   const start = `<!-- ${name}:agent-rules:start -->`;
   const end = `<!-- ${name}:agent-rules:end -->`;
-  const block = `${start}\n${body.trim()}\n${end}`;
+  const block = `${start}\n${body.replace(/\r\n/g, '\n').trim()}\n${end}`;
   const i = text.indexOf(start);
   const j = text.indexOf(end);
-  if (i !== -1 && j > i) return text.slice(0, i) + block + text.slice(j + end.length);
-  const sep = text.length === 0 ? '' : text.endsWith('\n\n') ? '' : text.endsWith('\n') ? '\n' : '\n\n';
-  return `${text}${sep}${block}\n`;
+  let next;
+  if (i !== -1 && j > i) next = text.slice(0, i) + block + text.slice(j + end.length);
+  else {
+    const sep = text.length === 0 ? '' : text.endsWith('\n\n') ? '' : text.endsWith('\n') ? '\n' : '\n\n';
+    next = `${text}${sep}${block}\n`;
+  }
+  if (next === text) return original;
+  return eol === '\n' ? next : next.replace(/\n/g, '\r\n');
 }
 
 /** Groups "key: item" entries so long rule lists show as one line with a count. */
@@ -538,7 +546,17 @@ export function run(argv, { home = os.homedir(), cwd = process.cwd(), stdin = nu
   return lines.join('\n').trim();
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** True when this file was started directly. Real paths, so symlinks, junctions and drive-letter case do not matter. */
+function startedDirectly() {
+  try {
+    const norm = (p) => (process.platform === 'win32' ? fs.realpathSync(p).toLowerCase() : fs.realpathSync(p));
+    return Boolean(process.argv[1]) && norm(process.argv[1]) === norm(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (startedDirectly()) {
   try {
     process.stdout.write(`${run(process.argv.slice(2))}\n`);
   } catch (err) {

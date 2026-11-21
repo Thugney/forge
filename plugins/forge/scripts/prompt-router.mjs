@@ -48,40 +48,47 @@ const WORK_LINES = {
   pr: (n) => `Pull request: skill \`${n}:pr\` (bevis og merge-risiko i klarspråk).`,
   merge: (n) => `Merge: skill \`${n}:merge\`. Grønne sjekker først; en enveisdør krever eget ja fra eieren.`,
   retro: (n) => `Lærdom: skill \`${n}:retro\`. Gjør gjentatte feil om til automatiske sjekker.`,
+  checks: (n) => `Automatiske sjekker: skill \`${n}:checks\` (streng TypeScript uten any, linter der advarsler feiler, raske tester, CI). Slå aldri av en sjekk for å få grønt.`,
   health: (n) => `Helsesjekk: skill \`${n}:health\`. Bare les; høyst tre funn; rett ingenting uten ja.`,
   learn: (n) => `Eieren vil forstå: skill \`${n}:teach\`. Klarspråk, ett steg om gangen.`,
 };
 
+const MAX_WORK_LINES = 3;
+
+/**
+ * Bygger teksten. Det viktigste står først, så et kutt aldri tar det:
+ * høy innsats, spec først, krav, UI, andre steg i løkka (høyst tre), modell sist.
+ * Blir teksten for lang, krympes listen over kontroller før noe annet.
+ */
 function buildText(name, tags, controlIds, hasFrameworks, work = []) {
-  const lines = [];
   const all = [...tags, ...work];
   const lead = all.length ? `[${name}] Treff: ${all.join(', ')}.` : `[${name}]`;
-  lines.push(lead);
-  let n = 1;
-  const add = (t) => lines.push(`${n++}. ${t}`);
-  if (tags.includes('ui')) {
-    add('UI: last skills `ui-ux-pro-max` og `impeccable` før du skriver UI-kode.');
-  }
-  if (tags.some((t) => GATE_TAGS.includes(t))) {
-    add(`Krav: last skill \`${name}:compliance-guard\` i modus gate FØR du skriver spec eller kode.`);
-    if (controlIds.length) {
-      let shown = controlIds;
-      let extra = '';
-      if (controlIds.length > 14) {
-        shown = controlIds.slice(0, 14);
-        extra = ` (+${controlIds.length - 14} til)`;
-      }
-      lines.push(`   Aktive kontroller: ${shown.join(', ')}${extra}.`);
-    } else if (!hasFrameworks) {
-      lines.push('   Ingen rammeverk er valgt ennå; de velges i fase Krav.');
+  const gate = tags.some((t) => GATE_TAGS.includes(t));
+  const render = (maxControls) => {
+    const lines = [lead];
+    let n = 1;
+    const add = (t) => lines.push(`${n++}. ${t}`);
+    if (work.includes('high-stakes')) add(WORK_LINES['high-stakes'](name));
+    if (tags.includes('feature')) {
+      add(`Spec først: ingen kode før eieren har godkjent omfanget. Avklar med skill \`${name}:grill\` (bare forretningsspørsmål); stor jobb via \`${name}:spec\`, liten via \`${name}:build\`.`);
     }
-  }
-  add(`Modell: følg \`${name}:model-router\`. Si fra én gang hvis økten står på feil modell.`);
-  for (const w of work) if (WORK_LINES[w]) add(WORK_LINES[w](name));
-  if (tags.includes('feature')) {
-    add(`Spec først: ingen kode før eieren har godkjent omfanget. Avklar med skill \`${name}:grill\` (bare forretningsspørsmål); stor jobb via \`${name}:spec\`, liten via \`${name}:build\`.`);
-  }
-  let text = lines.join('\n');
+    if (gate) {
+      add(`Krav: last skill \`${name}:compliance-guard\` i modus gate FØR du skriver spec eller kode.`);
+      if (controlIds.length && maxControls > 0) {
+        const shown = controlIds.slice(0, maxControls);
+        const extra = controlIds.length > shown.length ? ` (+${controlIds.length - shown.length} til)` : '';
+        lines.push(`   Aktive kontroller: ${shown.join(', ')}${extra}.`);
+      } else if (!controlIds.length && !hasFrameworks) {
+        lines.push('   Ingen rammeverk er valgt ennå; de velges i fase Krav.');
+      }
+    }
+    if (tags.includes('ui')) add('UI: last skills `ui-ux-pro-max` og `impeccable` før du skriver UI-kode.');
+    for (const w of work.filter((x) => x !== 'high-stakes').slice(0, MAX_WORK_LINES)) add(WORK_LINES[w](name));
+    add(`Modell: følg \`${name}:model-router\`. Si fra én gang hvis økten står på feil modell.`);
+    return lines.join('\n');
+  };
+  let text = render(14);
+  for (const max of [6, 0]) if (text.length > MAX_CHARS) text = render(max);
   if (text.length > MAX_CHARS) text = `${text.slice(0, MAX_CHARS - 1)}…`;
   return text;
 }

@@ -1,6 +1,6 @@
 ---
 name: harden
-description: Check that AI agents run safely here (settings, secrets, agent rules) and fix what is missing. Use when the owner asks "is this safe", "harden", "secure my setup", when agent rules are missing or old, and when setting up a new machine or repo.
+description: Check that AI agents run safely here (settings, secrets, agent rules) and fix what is missing. Use when the owner asks to "harden" or "secure my setup", when agent rules are missing or old, and when setting up a new machine or repo.
 ---
 
 # harden

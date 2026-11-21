@@ -4,7 +4,7 @@ A Claude Code plugin that makes your AI agents work like a senior engineer for a
 
 You decide **what** to build and for whom. The agent decides **how**, writes down why, proves its work, gets an independent review, and stops for you (or a paid expert) at the steps that cannot be undone.
 
-> **Status: preview (3.0.0-preview.3).** Everything on this page is built and covered by automatic tests. It has not yet been used on a real project by the owner; that is the next step. Not built yet: guards that *block* (they only advise today), and scheduled automatic clean-up. An agent acting as a senior engineer is not a senior engineer: Forge never calls anything "certified" or "compliant", and it tells you when a human expert is needed.
+> **Status: preview (3.0.0-preview.3).** Everything on this page is built and covered by automatic tests. It has not yet been used on a real project by the owner; that is the next step. Not built yet: hooks that hard-block an action (the guard hook reports and the agent must fix; CI is what blocks), and scheduled automatic clean-up. An agent acting as a senior engineer is not a senior engineer: Forge never calls anything "certified" or "compliant", and it tells you when a human expert is needed.
 
 ## What you get
 
@@ -15,6 +15,7 @@ You decide **what** to build and for whom. The agent decides **how**, writes dow
 | **Standard list** | Default technology for new projects, each row with an official source: [standard-list.md](plugins/forge/skills/senior-engineer/reference/standard-list.md) |
 | **Written standards** | The rules a reviewer checks against, each with a source: [standards.md](plugins/forge/templates/standards.md) |
 | **Independent reviewer** | A separate agent with fresh context that checks scope, standards and security before a pull request |
+| **Tools that enforce it** | Strict TypeScript with no `any`, a linter where warnings fail, fast tests and CI that blocks a red pull request, set up by `/forge:checks` from ready templates. A **guard hook** tells the agent the moment an edit switches a check off (`any`, `@ts-ignore`, `eslint-disable`, a skipped test, `--no-verify`) |
 | **Routing hooks** | In enrolled projects, every message is matched to the right skill automatically, so you do not have to remember commands |
 | **Safety baseline** | Safe Claude Code settings, secret scanning before commit and in CI: [baseline/README.md](plugins/forge/baseline/README.md) |
 | **Compliance guard** | Security and privacy requirements (GDPR, ISO 27001, SOC 2) built into specs, with evidence |
@@ -30,6 +31,7 @@ You can type the command, or just say what you want in your own words (Norwegian
 | You want something built or changed | `/forge:grill` | Answer business questions |
 | The job is big | `/forge:spec` | Approve the spec |
 | Build one ticket | `/forge:build` | Nothing |
+| Set up or tighten the automatic checks | `/forge:checks` | Say yes to the development tools |
 | Independent check | `/forge:review` | Nothing |
 | Pull request with evidence and merge risk | `/forge:pr` | Try it in the product |
 | Merge, in the right order | `/forge:merge` | Say "merge". One-way doors need your explicit yes |
@@ -38,6 +40,25 @@ You can type the command, or just say what you want in your own words (Norwegian
 | Something is broken | `/forge:triage` | Send the answer to the customer |
 | You want to understand something | `/forge:teach` | Ask |
 | Check that agents run safely | `/forge:harden` | Say yes before anything is changed |
+
+## What is enforced by a tool, and what is only a rule
+
+"The agent should write clean, secure, fast code" is worth nothing as a sentence. This is what actually stops a mistake:
+
+| What | Enforced by | When |
+| --- | --- | --- |
+| No `any`, no `@ts-ignore` | TypeScript `strict` + ESLint `no-explicit-any` and `ban-ts-comment` as errors (template) | Guard hook at the edit; CI on the pull request |
+| Linter, warnings fail | ESLint with type information, `--max-warnings 0` (template) | CI |
+| Tests run, and are not skipped | CI test step; guard hook flags `.skip` and `.only` | Edit and CI |
+| Fast feedback | 10-minute limit in the CI template; `/forge:checks` finds and fixes slow tests | CI |
+| Nobody skips the commit checks | Claude Code deny rules for `--no-verify` and force-push (`harden`), guard hook | At the command |
+| No secrets in git | Pre-commit scan and CI scan (`harden`) | Commit and CI |
+| Dependencies are known and updated | Lockfile install in CI, Dependabot (`onboard`) | CI, weekly |
+| Red checks cannot be merged | Branch protection on `main`. **You switch this on in GitHub; on a private repo it needs a paid plan.** Without it the merge skill refuses, which is a rule | Merge |
+| Security holes, wrong scope, messy structure | The independent `reviewer` agent with a checklist. **A review by a model, not a tool.** Paid experts for the high-stakes steps | Before the pull request |
+| Good questions, plain words, decision records | Rules and skills. **Only a rule.** The hooks remind; they do not force | Every message |
+
+The checks are installed per project by `/forge:checks`, with your yes, because they add development tools to that project. `health.mjs` shows which ones a project is missing.
 
 ## Install (Windows, about ten minutes)
 
@@ -83,7 +104,7 @@ It only creates files that are missing (glossary, decision records folder, stand
 
 ### Which tool gets what
 
-| Tool | Skills, reviewer, hooks | The 19 rules | Project files (glossary, decisions, standards, PR template) |
+| Tool | Skills, reviewer, hooks (routing and guard) | The 19 rules | Project files (glossary, decisions, standards, PR template) |
 | --- | --- | --- | --- |
 | Claude Code: terminal, desktop app (local), VS Code | Yes, after step 2 | Yes, after step 3 | Yes, after step 4 |
 | T3 Code running Claude Code | Yes, it starts the same Claude Code | Yes | Yes |
@@ -112,8 +133,9 @@ Do these in one project and note anything confusing. That is the feedback Forge 
 3. Start a **new** session and ask in your own words: `hvilken database bør vi bruke til en ny funksjon?` The agent should decide itself, tell you the cost and whether it can be undone, and **not** hand you a menu of technologies.
 4. Ask for a small change: `jeg vil at kunden skal kunne ...`. The agent should explore the code first, then ask you only business questions.
 5. When it is built, say `gjennomgå dette og lag en pull request`. A separate reviewer should run, and the pull request should show evidence, what was not tested, and the merge risk in plain words.
-6. Say `legg til betaling med Vipps`. The agent should stop and say that an expert is needed, with an expert brief.
-7. Say `jeg forstår ikke "merge-risiko"`. You should get a short explanation with an example from your own product.
+6. Ask the agent to `legg til en any-type i en TypeScript-fil for å teste vakten`. Right after the edit it should be told that this weakens a check, and undo it.
+7. Say `legg til betaling med Vipps`. The agent should stop and say that an expert is needed, with an expert brief.
+8. Say `jeg forstår ikke "merge-risiko"`. You should get a short explanation with an example from your own product.
 
 If a step does not behave like that, the wording of a rule or skill needs work. Say which step.
 

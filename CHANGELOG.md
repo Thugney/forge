@@ -3,11 +3,13 @@
 ## 3.0.0-preview.3 (the agent as senior engineer)
 
 - Agent rules 12 to 19: the agent decides technology by a fixed ladder and writes decision records, asks the owner only business questions, calls for a paid expert at high-stakes steps, keeps sessions small, gets an independent review, shows evidence and merge risk in every pull request, and takes standards from official sources.
-- Skills for the whole working loop: `start`, `onboard`, `grill`, `spec`, `build`, `review`, `pr`, `merge`, `retro`, `health`, `teach`, `triage`, plus `senior-engineer` with the Forge standard list (26 defaults, each with an official source). `commands/` became skills (`harden`, `enroll`, `health`), because the docs only guarantee `${CLAUDE_PLUGIN_ROOT}` in skills.
+- Skills for the whole working loop: `start`, `onboard`, `grill`, `spec`, `build`, `checks`, `review`, `pr`, `merge`, `retro`, `health`, `teach`, `triage`, plus `senior-engineer` with the Forge standard list (31 defaults, each with an official source). `commands/` became skills (`harden`, `enroll`, `health`), because the docs only guarantee `${CLAUDE_PLUGIN_ROOT}` in skills.
 - `reviewer` agent (Opus, high effort, read-only): scope, standards and security, with a security checklist (threat model, OWASP, AI features).
 - Templates copied into projects by onboarding: written standards, pull request template (evidence, not tested, merge risk), glossary, decision records.
 - `scripts/health.mjs` (read-only facts: foundations, automatic checks, size) and `scripts/onboard.mjs` (`check`, `apply`; only creates missing files, never overwrites or commits, writes a Dependabot config for the ecosystems it finds).
 - Hook routing: prompts are matched to the step in the loop (`lib/workflow.json`), high-stakes work is flagged for expert review, and technology questions tell the agent to decide instead of asking the owner. The session start names missing foundations.
+- Enforcement by tools: skill `checks` with templates for type-aware ESLint (`no-explicit-any`, `@ts-ignore` and unhandled promises as errors, warnings fail) and a CI workflow (lockfile install, type check, linter, tests, 10-minute limit). New `PostToolUse` guard hook (`check-guard.mjs`) tells the agent at once when an edit switches a check off. `health.mjs` counts those places.
+- After two independent reviews: fixes for CRLF files on Windows, files not yet added to git, scripts started through a symlinked folder, routing false positives, and the order of routed lines; standard list links and claims corrected, five rows added.
 - `harden check` reports an older rules block. The `harden` skill never suggests `--strict`.
 - This repo: pull request template, Dependabot for GitHub Actions, `CLAUDE.md` synced to rules 1 to 19. Spec: `specs/002-senior-engineer/spec.md`.
 
