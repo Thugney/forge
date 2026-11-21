@@ -65,7 +65,10 @@ test('addedLines reads file names and line numbers from a -U0 diff', () => {
 
 function stagedScan(files) {
   const repo = makeRepo({ files });
-  spawnSync('git', ['add', '-A'], { cwd: repo });
+  // -f: the owner's own git settings may ignore some of these files (Claude Code
+  // adds settings.local.json to the global ignore list). The scanner must still
+  // block them when someone forces them in.
+  spawnSync('git', ['add', '-A', '-f'], { cwd: repo });
   return spawnSync(process.execPath, [path.join(scriptsDir, 'secret-scan.mjs'), '--staged'], { cwd: repo, encoding: 'utf8' });
 }
 

@@ -78,9 +78,11 @@ npm test
 
 ```sh
 claude plugin validate .
-claude plugin marketplace add .
+claude plugin marketplace add ./
 claude plugin install forge@thugney
 ```
+
+The path must be written `./` (a plain `.` is refused). If Forge is already installed, skip this step and run `claude plugin update forge@thugney` instead, then `/reload-plugins` in an open session.
 
 In the **Claude Code desktop app** you can do the same without a terminal: the **+** next to the message box, then **Plugins**, then **Add plugin**. The terminal, the desktop app (local sessions) and the VS Code extension share the same settings, so one install covers all three. Plugins are not available in WSL sessions.
 
