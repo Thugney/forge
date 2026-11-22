@@ -52,6 +52,19 @@ Eieren ba om at designskills alltid brukes når en agent jobber med UI, også i 
 
 Valg: vakten utløses av filen som endres, ikke av ordene i meldingen, fordi det er sikrere. Den minner én gang per økt og blokkerer ikke, som de andre hookene. `impeccable`, `ui-ux-pro-max` og `frontend-design` kopieres ikke inn; de oppdateres der de er installert. Regelen står i `AGENTS.md` fordi Codex og skyøkter ikke laster pluginen. Toveisdør.
 
+### Tillegg 22. november 2026 (versjon 3.0.0-preview.5): korte økter og overlevering
+
+Eieren kjørte én økt fra midt på dagen, og ingenting sa fra. Forge hadde bare regel 16 som tekst.
+
+| Del | Hvor |
+| --- | --- |
+| Skill `handoff` og mal for `HANDOFF.md` | `plugins/forge/skills/handoff/SKILL.md`, `templates/handoff.md` |
+| Regel 16: stopp tidlig, skriv og les `HANDOFF.md` | `plugins/forge/baseline/agent-rules.md` |
+| Ny økt leser overleveringen; varsel til eieren etter komprimering | `scripts/session-start.mjs` |
+| Varsel til eieren og agenten når økten er lang | `scripts/session-watch.mjs`, `lib/session.mjs` |
+
+Valg: hooks får ikke vite hvor full konteksten er (ikke dokumentert), og en plugin kan ikke levere statuslinje. Vi leser ikke transkriptformatet, som er udokumentert. Derfor teller vi meldinger og timer, som er sikkert, og viser eieren hvor verktøyets egen måler står (skrivebordsappen, T3 Code). `SessionStart` med kilde `compact` er den dokumenterte måten å legge kontekst tilbake etter komprimering. `systemMessage` er det dokumenterte feltet for et varsel brukeren ser. `HANDOFF.md` ligger i rotmappa og følger grenen, så den virker i Codex og i andre arbeidsmapper. Toveisdør.
+
 ## Tekniske valg (tatt av agenten, etter stigen)
 
 | Valg | Hvorfor | Dør |

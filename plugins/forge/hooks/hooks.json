@@ -1,5 +1,5 @@
 {
-  "description": "Ruting, oppstartssjekk, vakt mot å slå av sjekker, og påminnelse om designsystemet ved UI-arbeid. Stille i prosjekter som ikke er meldt inn.",
+  "description": "Ruting, oppstartssjekk med overlevering, varsel om lang økt, vakt mot å slå av sjekker, og påminnelse om designsystemet ved UI-arbeid. Stille i prosjekter som ikke er meldt inn.",
   "hooks": {
     "SessionStart": [
       {
@@ -23,6 +23,14 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/scripts/prompt-router.mjs"
+            ],
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/session-watch.mjs"
             ],
             "timeout": 5
           }

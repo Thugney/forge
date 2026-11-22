@@ -50,6 +50,7 @@ const WORK_LINES = {
   retro: (n) => `Lærdom: skill \`${n}:retro\`. Gjør gjentatte feil om til automatiske sjekker.`,
   checks: (n) => `Automatiske sjekker: skill \`${n}:checks\` (streng TypeScript uten any, linter der advarsler feiler, raske tester, CI). Slå aldri av en sjekk for å få grønt.`,
   health: (n) => `Helsesjekk: skill \`${n}:health\`. Bare les; høyst tre funn; rett ingenting uten ja.`,
+  handoff: (n) => `Overlevering: skill \`${n}:handoff\`. Skriv HANDOFF.md, og be eieren starte en ny økt.`,
   learn: (n) => `Eieren vil forstå: skill \`${n}:teach\`. Klarspråk, ett steg om gangen.`,
 };
 
