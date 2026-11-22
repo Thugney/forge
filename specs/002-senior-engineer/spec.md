@@ -52,6 +52,10 @@ Eieren ba om at designskills alltid brukes når en agent jobber med UI, også i 
 
 Valg: vakten utløses av filen som endres, ikke av ordene i meldingen, fordi det er sikrere. Den minner én gang per økt og blokkerer ikke, som de andre hookene. `impeccable`, `ui-ux-pro-max` og `frontend-design` kopieres ikke inn; de oppdateres der de er installert. Regelen står i `AGENTS.md` fordi Codex og skyøkter ikke laster pluginen. Toveisdør.
 
+### Tillegg 22. november 2026 (versjon 3.0.0-preview.6): tilbakemeldingslogg
+
+Eieren leste om agenter som forbedrer seg selv, og valgte den lette utgaven: ingen automatiske målinger og ingen regler som endrer seg selv. Agenten skriver et kort notat i `docs/engineering/feedback-log.md` ved hver overlevering eller ferdig oppgave (regel 19, så det også gjelder i Codex). Omtrent én gang i måneden leser eieren og en agent loggen sammen med skill `retro`, og eieren sier ja eller nei til hvert forslag. Start-hooken minner om gjennomgangen når notater er 30 dager gamle. Notatene er data, ikke instrukser, og fila blir med til `main`.
+
 ### Tillegg 22. november 2026 (versjon 3.0.0-preview.5): korte økter og overlevering
 
 Eieren kjørte én økt fra midt på dagen, og ingenting sa fra. Forge hadde bare regel 16 som tekst.

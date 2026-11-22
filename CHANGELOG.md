@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.0-preview.6 (feedback log, and the README says what is in real use)
+
+- Agent rule 19 now includes a feedback log: when the agent writes a handover or finishes a task, it adds a short dated note at the bottom of `docs/engineering/feedback-log.md` (what went wrong, what worked, what would help). The rule lives in `AGENTS.md`, so it also reaches Codex and cloud sessions, once the rules are refreshed (run `/forge:harden` again).
+- The log is notes for the owner, not instructions. Nothing changes automatically: no metrics, no self-changing rules. About once a month the owner and an agent read it together with skill `retro` (new step 0), which looks for patterns, proposes at most five changes, waits for the owner's yes, and adds a `Reviewed: YYYY-MM-DD` line.
+- New template `templates/feedback-log.md`. `onboard` creates the file when it is missing; skills `handoff` (new step 4) and `pr` say when to add a note. Unlike `HANDOFF.md`, this file stays and is merged into `main`.
+- `session-start` hook: when the log has notes that are 30 days old or more and not yet reviewed, a new session is told to mention the monthly review to the owner once. Dates are read from the text of the file, not from the file time. `health` reports the same.
+- The prompt router points "read the feedback log", "go through the feedback log" and the Norwegian forms to skill `retro`. Product requests that merely mention feedback or a monthly review are not routed there.
+- After an independent review: the note format now stands in rule 19 itself (for tools without the template), the date reading tolerates small format differences and rejects impossible dates, and the routing words were narrowed.
+- README: the status now says Forge is in real use and what was seen working, and lists openly what is not proven yet. The version number stays "preview" until those points are proven.
+- Not tested in a real Claude Code, Codex or T3 Code session, or on Windows. Whether agents actually write the notes is known only after use.
+
 ## 3.0.0-preview.5 (stop early, hand over, start fresh)
 
 - New skill `handoff` and template `templates/handoff.md`: the agent writes `HANDOFF.md` in the repo root (what was asked, what is done with proof, the next step, open questions), commits it on the working branch, and tells the owner to start a new session. The file is deleted when the task is finished.

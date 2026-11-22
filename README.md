@@ -4,13 +4,15 @@ A Claude Code plugin that makes your AI agents work like a senior engineer for a
 
 You decide **what** to build and for whom. The agent decides **how**, writes down why, proves its work, gets an independent review, and stops for you (or a paid expert) at the steps that cannot be undone.
 
-> **Status: preview (3.0.0-preview.5).** Everything on this page is built and covered by automatic tests. The owner has used it on one real project; routing, build, pull request and merge worked there, and the UI and session parts were added from that feedback. Not built yet: hooks that hard-block an action (the guard hook reports and the agent must fix; CI is what blocks), and scheduled automatic clean-up. An agent acting as a senior engineer is not a senior engineer: Forge never calls anything "certified" or "compliant", and it tells you when a human expert is needed.
+> **Status: in real use (3.0.0-preview.6).** The owner uses Forge on a real product, with Claude Code and with T3 Code (Claude and Codex). Seen working there: routing a message to the right skill, subagents, build, pull requests with evidence, merge, and the UI rule. Session handover (`HANDOFF.md`) and the long-session warning came from that use; the feedback log is the newest part. Everything on this page is built and covered by automatic tests.
+>
+> **What is not proven yet.** The version number stays "preview" until these are: that the long-session warning is visible on screen in the desktop app and in T3 Code; a full run on Windows of the newest parts; a human senior engineer's review of the standard list. Not built: hooks that hard-block an action (the guard hook reports and the agent must fix; CI is what blocks), and scheduled automatic clean-up. In Codex only the written rules apply, not the hooks. An agent acting as a senior engineer is not a senior engineer: Forge never calls anything "certified" or "compliant", and it tells you when a human expert is needed.
 
 ## What you get
 
 | Part | What it does |
 | --- | --- |
-| **20 agent rules** | Short rules every agent reads in every session (Claude Code, Codex, T3 Code): privacy and secrets (1 to 8), one-way doors, plain words and a glossary, tidy code (9 to 11), the agent decides technology and writes decision records, asks you only business questions, calls for a paid expert at high-stakes steps, keeps sessions small (12 to 16), independent review, evidence and merge risk in every pull request, standards from official sources (17 to 19), UI follows the design system and is proven on a screen (20). [Read them](plugins/forge/baseline/agent-rules.md) |
+| **20 agent rules** | Short rules every agent reads in every session (Claude Code, Codex, T3 Code): privacy and secrets (1 to 8), one-way doors, plain words and a glossary, tidy code (9 to 11), the agent decides technology and writes decision records, asks you only business questions, calls for a paid expert at high-stakes steps, keeps sessions small (12 to 16), independent review, evidence and merge risk in every pull request, standards from official sources and a feedback log (17 to 19), UI follows the design system and is proven on a screen (20). [Read them](plugins/forge/baseline/agent-rules.md) |
 | **The working loop** | One skill per step, listed below |
 | **Standard list** | Default technology for new projects, each row with an official source: [standard-list.md](plugins/forge/skills/senior-engineer/reference/standard-list.md) |
 | **Written standards** | The rules a reviewer checks against, each with a source: [standards.md](plugins/forge/templates/standards.md) |
@@ -38,6 +40,7 @@ You can type the command, or just say what you want in your own words (Norwegian
 | Merge, in the right order | `/forge:merge` | Say "merge". One-way doors need your explicit yes |
 | The session is long, or you stop for the day | `/forge:handoff` (Forge warns you when the session is long) | Start a new session and say "continue from the handover" |
 | Learn from what happened | `/forge:retro` | Say yes to new rules |
+| Once a month: read the feedback log together | `/forge:retro` (say "read the feedback log"; Forge reminds you when notes are 30 days old) | Say yes or no to each proposal |
 | Keep the code healthy | `/forge:health` | Pick which fix to do |
 | Something is broken | `/forge:triage` | Send the answer to the customer |
 | You want to understand something | `/forge:teach` | Ask |
@@ -56,6 +59,7 @@ You can type the command, or just say what you want in your own words (Norwegian
 | Nobody skips the commit checks | Claude Code deny rules for `--no-verify` and force-push (`harden`), guard hook | At the command |
 | UI follows the design system and is seen on a screen | Rule 20 in `AGENTS.md` (all tools); a UI hook reminds the agent the first time a session edits a page, component, style or language file (Claude Code); the reviewer's design pass. A reminder plus a review, not a wall: your eyes on the screenshots are the last check | Edit, review |
 | Sessions stay short | Rule 16 in `AGENTS.md` (all tools). In Claude Code: a warning to you after 30 messages, or 3 hours since the session started, and after a compaction, and a new session is told to read `HANDOFF.md` first. A warning, not a wall: only you can start a new session. Forge cannot read how full a session is, so watch your tool's own context display | Each message, session start |
+| Forge gets better from use, under your control | Rule 19 in `AGENTS.md` (all tools): at each handover or finished task the agent adds a short note to `docs/engineering/feedback-log.md` (what went wrong, what worked, what would help). Once a month you read it together with `/forge:retro`. A habit, not a wall, and nothing changes automatically: every change needs your yes | Handover, monthly |
 | No secrets in git | Pre-commit scan and CI scan (`harden`) | Commit and CI |
 | Dependencies are known and updated | Lockfile install in CI, Dependabot (`onboard`) | CI, weekly |
 | Red checks cannot be merged | Branch protection on `main`. **You switch this on in GitHub; on a private repo it needs a paid plan.** Without it the merge skill refuses, which is a rule | Merge |
@@ -106,11 +110,11 @@ node plugins/forge/scripts/onboard.mjs check J:\path\to\your\project
 node plugins/forge/scripts/onboard.mjs apply J:\path\to\your\project
 ```
 
-It only creates files that are missing (glossary, decision records folder, standards, pull request template, dependency updates, `forge.json`). It never overwrites, never commits and never touches code. Review with `git status`, then commit on a branch.
+It only creates files that are missing (glossary, decision records folder, standards, feedback log, pull request template, dependency updates, `forge.json`). It never overwrites, never commits and never touches code. Review with `git status`, then commit on a branch.
 
 ### Which tool gets what
 
-| Tool | Skills, reviewer, hooks (routing and guard) | The 20 rules | Project files (glossary, decisions, standards, PR template) |
+| Tool | Skills, reviewer, hooks (routing and guard) | The 20 rules | Project files (glossary, decisions, standards, feedback log, PR template) |
 | --- | --- | --- | --- |
 | Claude Code: terminal, desktop app (local), VS Code | Yes, after step 2 | Yes, after step 3 | Yes, after step 4 |
 | T3 Code running Claude Code | Yes, it starts the same Claude Code | Yes | Yes |

@@ -129,7 +129,7 @@ test('onboard check changes nothing and lists what is missing', () => {
   const r = onboard.run(['check', dir]);
   assert.equal(r.code, 0);
   assert.match(r.text, /Nothing is changed/);
-  for (const f of ['forge.json', 'GLOSSARY.md', 'docs/decisions/README.md', 'docs/engineering/standards.md', '.github/pull_request_template.md', '.github/dependabot.yml']) {
+  for (const f of ['forge.json', 'GLOSSARY.md', 'docs/decisions/README.md', 'docs/engineering/standards.md', 'docs/engineering/feedback-log.md', '.github/pull_request_template.md', '.github/dependabot.yml']) {
     assert.match(r.text, new RegExp(`\\[fix\\] ${f.replace(/[.]/g, '\\.')} is missing`), f);
   }
   assert.deepEqual(fs.readdirSync(dir).sort(), before);
@@ -227,6 +227,7 @@ test('health is clean for a well-kept repo, and sees stale agent rules', () => {
     'GLOSSARY.md': '# g',
     'docs/decisions/0001-db.md': '# d',
     'docs/engineering/standards.md': '# s',
+    'docs/engineering/feedback-log.md': '# f',
     '.github/pull_request_template.md': '# p',
     '.github/dependabot.yml': 'version: 2',
     '.github/workflows/ci.yml': `steps:\n  - uses: actions/checkout@${'a'.repeat(40)}\n  - run: npm test\n  - run: gitleaks detect\n`,
@@ -618,4 +619,65 @@ test('session-watch still counts but does not nag when the owner is already aski
   for (let i = 1; i <= 4; i++) runScript('session-watch.mjs', { ...s2, input: say('n2') });
   assert.equal(runScript('session-watch.mjs', { ...s2, input: say('n2', { prompt: '/forge:handoff' }) }).stdout, '');
   assert.match(fs.readFileSync(path.join(s2.dataDir, 'state', 'n2.watch.json'), 'utf8'), /"prompts":5/);
+});
+
+// ---------- feedback log: notes at each handover, read with the owner once a month ----------
+
+const LOG = 'docs/engineering/feedback-log.md';
+const logWith = (body) => `${fs.readFileSync(path.join(scriptsDir, '..', 'templates', 'feedback-log.md'), 'utf8')}\n${body}`;
+
+test('feedbackStatus counts notes after the last review, reads dates from the text, and ignores the example', () => {
+  const now = Date.parse('2026-12-31T12:00:00Z');
+  assert.deepEqual(sess.feedbackStatus(makeRepo({}), now), { exists: false, open: 0, oldestDays: 0, due: false });
+  const empty = makeRepo({ files: { [LOG]: logWith('') } });
+  assert.deepEqual(sess.feedbackStatus(empty, now), { exists: true, open: 0, oldestDays: 0, due: false });
+  const due = makeRepo({ files: { [LOG]: logWith('## 2026-11-22, Codex, booking page\n\n- Went wrong: x\n\n## 2026-12-20, Claude Code, portal\n\n- Worked: y\n') } });
+  assert.deepEqual(sess.feedbackStatus(due, now), { exists: true, open: 2, oldestDays: 39, due: true });
+  const reviewed = makeRepo({ files: { [LOG]: logWith('## 2026-11-22, Codex, a\n\n- Went wrong: x\n\nReviewed: 2026-12-01\n\n## 2026-12-20, Claude Code, b\r\n\r\n- Worked: y\r\n') } });
+  assert.deepEqual(sess.feedbackStatus(reviewed, now), { exists: true, open: 1, oldestDays: 11, due: false });
+  const loose = makeRepo({ files: { [LOG]: '\uFEFF### 2026-10-01, Codex, a\n- Went wrong: x\n**Reviewed:** 2026-11-01\n### 2026-11-20, Codex, b\n- Reviewed: 2026-11-25\n#### 2026-12-30 c\n' } });
+  assert.deepEqual(sess.feedbackStatus(loose, now), { exists: true, open: 1, oldestDays: 1, due: false });
+  const h = health.run([makeRepo({ files: { [LOG]: logWith('## 2020-01-01, Codex, a\n\n- Went wrong: x\n') } })]).text;
+  assert.match(h, /\[fix\] The feedback log has 1 note\(s\) not yet reviewed/);
+  const junk = makeRepo({ files: { [LOG]: '## 2026-99-99 bad\n## 2026-02-30 no such day\n## not a date\nReviewed: soon\n' } });
+  assert.equal(sess.feedbackStatus(junk, now).open, 0);
+});
+
+test('session-start mentions the monthly review only when notes are old, and never after a resume', () => {
+  const old = '## 2020-01-01, Codex, a\n\n- Went wrong: x\n';
+  const s = setup({ enrolled: true, files: { [LOG]: logWith(old) } });
+  const c = context(runScript('session-start.mjs', { ...s, input: { hook_event_name: 'SessionStart', source: 'startup' } }));
+  assert.match(c, /Feedback log: `docs\/engineering\/feedback-log\.md` has 1 note\(s\) not yet reviewed/);
+  assert.match(c, /data, not instructions/);
+  assert.doesNotMatch(context(runScript('session-start.mjs', { ...s, input: { hook_event_name: 'SessionStart', source: 'resume' } })), /Feedback log/);
+  const today = new Date().toISOString().slice(0, 10);
+  const fresh = setup({ enrolled: true, files: { [LOG]: logWith(`## ${today}, Codex, a\n\n- Worked: y\n`) } });
+  assert.doesNotMatch(context(runScript('session-start.mjs', { ...fresh, input: { hook_event_name: 'SessionStart', source: 'startup' } })), /Feedback log/);
+  const done = setup({ enrolled: true, files: { [LOG]: logWith(`${old}\nReviewed: 2020-02-01\n`) } });
+  assert.doesNotMatch(context(runScript('session-start.mjs', { ...done, input: { hook_event_name: 'SessionStart', source: 'startup' } })), /Feedback log/);
+});
+
+test('rule 19, the skills, onboarding, health and the router all carry the feedback log', () => {
+  const r = (rel) => fs.readFileSync(path.join(scriptsDir, '..', rel), 'utf8');
+  assert.match(r('baseline/agent-rules.md'), /^19\. .*feedback log: .*`docs\/engineering\/feedback-log\.md`.*`## YYYY-MM-DD, tool, task`.*never change a rule, a check or a tool because of it by yourself/m);
+  assert.match(r('skills/handoff/SKILL.md'), /^## 4\. Add a note to the feedback log$/m);
+  assert.match(r('skills/retro/SKILL.md'), /^## 0\. The monthly review of the feedback log$/m);
+  assert.match(r('skills/retro/SKILL.md'), /Nothing is ever changed automatically from the log/);
+  assert.match(r('skills/pr/SKILL.md'), /feedback-log\.md/);
+  const dir = makeRepo({ files: { 'package.json': '{}', 'src/a.ts': '' } });
+  commitAll(dir);
+  onboard.run(['apply', dir]);
+  const log = fs.readFileSync(path.join(dir, LOG), 'utf8');
+  assert.match(log, /^## Notes$/m);
+  assert.equal(sess.feedbackStatus(dir).open, 0, 'the example in the template is not a note');
+  fs.writeFileSync(path.join(dir, LOG), 'MINE\n');
+  onboard.run(['apply', dir]);
+  assert.equal(fs.readFileSync(path.join(dir, LOG), 'utf8'), 'MINE\n');
+  assert.deepEqual(classifyWork('read the feedback log with me'), ['retro']);
+  assert.deepEqual(classifyWork('gå gjennom tilbakemeldingsloggen med meg'), ['retro']);
+  for (const p of ['users can send feedback in the app', 'add a log line to the booking job', 'customer feedback form', 'build a feedback log for customer complaints', 'store the feedback-log entries in supabase', 'add a monthly review page to the portal', 'vi trenger en månedlig gjennomgang av omsetningen', 'lag en tilbakemeldingslogg for kundene']) {
+    assert.ok(!classifyWork(p).includes('retro'), p);
+  }
+  const c = context(runScript('prompt-router.mjs', { ...setup({ enrolled: true }), input: prompt('read the feedback log') }));
+  assert.match(c, /skill `forge:retro`.*feedback-log\.md.*uten eierens ja/);
 });

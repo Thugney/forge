@@ -57,3 +57,38 @@ export function handoffExists(root) {
     return false;
   }
 }
+
+export const FEEDBACK_FILE = 'docs/engineering/feedback-log.md';
+export const FEEDBACK_REVIEW_DAYS = 30;
+
+/**
+ * Tilbakemeldingsloggen: hvor mange notater er skrevet etter siste gjennomgang, og hvor gammelt er det eldste.
+ * Datoene leses fra teksten (overskrifter "## YYYY-MM-DD" og linjer "Reviewed: YYYY-MM-DD"), ikke fra filtiden.
+ * Eksempler inne i kodeblokker telles ikke.
+ */
+export function feedbackStatus(root, now = Date.now()) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(root, FEEDBACK_FILE), 'utf8');
+  } catch {
+    return { exists: false, open: 0, oldestDays: 0, due: false };
+  }
+  // Bare ekte datoer: 2026-02-30 avvises i stedet for å rulle over til mars.
+  const day = (s) => {
+    const t = Date.parse(`${s}T00:00:00Z`);
+    return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s ? t : null;
+  };
+  let inFence = false;
+  let open = [];
+  for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (/^\s*```/.test(line)) { inFence = !inFence; continue; }
+    if (inFence) continue;
+    // Tåler små avvik fra malen, for notater skrevet for hånd eller av et verktøy uten malen.
+    const note = /^#{2,4}\s+(\d{4}-\d{2}-\d{2})\b/.exec(line);
+    const reviewed = /^[\s>*_-]*Reviewed:?\**\s*(\d{4}-\d{2}-\d{2})\b/i.exec(line);
+    if (note && day(note[1]) !== null) open.push(day(note[1]));
+    else if (reviewed && day(reviewed[1]) !== null) open = [];
+  }
+  const oldestDays = open.length ? Math.max(0, Math.floor((now - Math.min(...open)) / 86400000)) : 0;
+  return { exists: true, open: open.length, oldestDays, due: open.length > 0 && oldestDays >= FEEDBACK_REVIEW_DAYS };
+}

@@ -51,6 +51,7 @@ function plan(root, facts) {
   add('docs/decisions/0000-template.md', 'the template every decision record is copied from',
     () => template('skills/senior-engineer/templates/decision-record.md'));
   add('docs/engineering/standards.md', 'the written rules a reviewer checks against', () => template('templates/standards.md'), facts.standards);
+  add('docs/engineering/feedback-log.md', 'where agents note what went wrong and what worked, for a monthly review with the owner', () => template('templates/feedback-log.md'));
   add('.github/pull_request_template.md', 'asks every pull request for evidence and merge risk', () => template('templates/pull-request.md'), facts.prTemplate);
   if (facts.ecosystems.length) {
     add('.github/dependabot.yml', 'security fixes in dependencies arrive as pull requests',
