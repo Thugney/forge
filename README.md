@@ -114,7 +114,7 @@ It only creates files that are missing (glossary, decision records folder, stand
 
 ### Which tool gets what
 
-| Tool | Skills, reviewer, hooks (routing and guard) | The 20 rules | Project files (glossary, decisions, standards, PR template) |
+| Tool | Skills, reviewer, hooks (routing and guard) | The 20 rules | Project files (glossary, decisions, standards, feedback log, PR template) |
 | --- | --- | --- | --- |
 | Claude Code: terminal, desktop app (local), VS Code | Yes, after step 2 | Yes, after step 3 | Yes, after step 4 |
 | T3 Code running Claude Code | Yes, it starts the same Claude Code | Yes | Yes |

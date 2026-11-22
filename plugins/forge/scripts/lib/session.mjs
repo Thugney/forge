@@ -73,17 +73,19 @@ export function feedbackStatus(root, now = Date.now()) {
   } catch {
     return { exists: false, open: 0, oldestDays: 0, due: false };
   }
+  // Bare ekte datoer: 2026-02-30 avvises i stedet for å rulle over til mars.
   const day = (s) => {
     const t = Date.parse(`${s}T00:00:00Z`);
-    return Number.isFinite(t) ? t : null;
+    return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s ? t : null;
   };
   let inFence = false;
   let open = [];
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (/^\s*```/.test(line)) { inFence = !inFence; continue; }
     if (inFence) continue;
-    const note = /^##\s+(\d{4}-\d{2}-\d{2})\b/.exec(line);
-    const reviewed = /^Reviewed:\s*(\d{4}-\d{2}-\d{2})\b/.exec(line);
+    // Tåler små avvik fra malen, for notater skrevet for hånd eller av et verktøy uten malen.
+    const note = /^#{2,4}\s+(\d{4}-\d{2}-\d{2})\b/.exec(line);
+    const reviewed = /^[\s>*_-]*Reviewed:?\**\s*(\d{4}-\d{2}-\d{2})\b/i.exec(line);
     if (note && day(note[1]) !== null) open.push(day(note[1]));
     else if (reviewed && day(reviewed[1]) !== null) open = [];
   }

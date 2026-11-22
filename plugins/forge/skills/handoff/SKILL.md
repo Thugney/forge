@@ -42,8 +42,8 @@ Commit `HANDOFF.md` on the working branch together with the work, so it follows 
 
 Add one short dated note at the bottom of `docs/engineering/feedback-log.md` (agent rule 19). If the file is missing, create it from `${CLAUDE_PLUGIN_ROOT}/templates/feedback-log.md`.
 
-- Three lines at most five: what went wrong, what worked, and one thing that would help. Facts, not blame. If nothing is worth noting, skip the note.
-- No secrets, no personal data, no customer data.
+- Three lines, at most five: what went wrong, what worked, and one thing that would help. Facts, not blame. Write a note only when there is something worth noting.
+- No secrets, no personal data, no customer data, no names of people.
 - Never edit an older note, and never change a rule, a check or Forge because of a note. The owner decides that at the monthly review (skill `retro`).
 
 Unlike `HANDOFF.md`, this file stays: commit it with the work and let it follow the pull request into `main`.

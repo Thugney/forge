@@ -635,7 +635,11 @@ test('feedbackStatus counts notes after the last review, reads dates from the te
   assert.deepEqual(sess.feedbackStatus(due, now), { exists: true, open: 2, oldestDays: 39, due: true });
   const reviewed = makeRepo({ files: { [LOG]: logWith('## 2026-11-22, Codex, a\n\n- Went wrong: x\n\nReviewed: 2026-12-01\n\n## 2026-12-20, Claude Code, b\r\n\r\n- Worked: y\r\n') } });
   assert.deepEqual(sess.feedbackStatus(reviewed, now), { exists: true, open: 1, oldestDays: 11, due: false });
-  const junk = makeRepo({ files: { [LOG]: '## 2026-99-99 bad\n## not a date\nReviewed: soon\n' } });
+  const loose = makeRepo({ files: { [LOG]: '\uFEFF### 2026-10-01, Codex, a\n- Went wrong: x\n**Reviewed:** 2026-11-01\n### 2026-11-20, Codex, b\n- Reviewed: 2026-11-25\n#### 2026-12-30 c\n' } });
+  assert.deepEqual(sess.feedbackStatus(loose, now), { exists: true, open: 1, oldestDays: 1, due: false });
+  const h = health.run([makeRepo({ files: { [LOG]: logWith('## 2020-01-01, Codex, a\n\n- Went wrong: x\n') } })]).text;
+  assert.match(h, /\[fix\] The feedback log has 1 note\(s\) not yet reviewed/);
+  const junk = makeRepo({ files: { [LOG]: '## 2026-99-99 bad\n## 2026-02-30 no such day\n## not a date\nReviewed: soon\n' } });
   assert.equal(sess.feedbackStatus(junk, now).open, 0);
 });
 
@@ -655,7 +659,7 @@ test('session-start mentions the monthly review only when notes are old, and nev
 
 test('rule 19, the skills, onboarding, health and the router all carry the feedback log', () => {
   const r = (rel) => fs.readFileSync(path.join(scriptsDir, '..', rel), 'utf8');
-  assert.match(r('baseline/agent-rules.md'), /^19\. .*feedback log: .*`docs\/engineering\/feedback-log\.md`.*never change a rule, a check or a tool because of it by yourself/m);
+  assert.match(r('baseline/agent-rules.md'), /^19\. .*feedback log: .*`docs\/engineering\/feedback-log\.md`.*`## YYYY-MM-DD, tool, task`.*never change a rule, a check or a tool because of it by yourself/m);
   assert.match(r('skills/handoff/SKILL.md'), /^## 4\. Add a note to the feedback log$/m);
   assert.match(r('skills/retro/SKILL.md'), /^## 0\. The monthly review of the feedback log$/m);
   assert.match(r('skills/retro/SKILL.md'), /Nothing is ever changed automatically from the log/);
@@ -670,8 +674,8 @@ test('rule 19, the skills, onboarding, health and the router all carry the feedb
   onboard.run(['apply', dir]);
   assert.equal(fs.readFileSync(path.join(dir, LOG), 'utf8'), 'MINE\n');
   assert.deepEqual(classifyWork('read the feedback log with me'), ['retro']);
-  assert.ok(classifyWork('kan vi ta månedlig gjennomgang').includes('retro'));
-  for (const p of ['users can send feedback in the app', 'add a log line to the booking job', 'customer feedback form']) {
+  assert.deepEqual(classifyWork('gå gjennom tilbakemeldingsloggen med meg'), ['retro']);
+  for (const p of ['users can send feedback in the app', 'add a log line to the booking job', 'customer feedback form', 'build a feedback log for customer complaints', 'store the feedback-log entries in supabase', 'add a monthly review page to the portal', 'vi trenger en månedlig gjennomgang av omsetningen', 'lag en tilbakemeldingslogg for kundene']) {
     assert.ok(!classifyWork(p).includes('retro'), p);
   }
   const c = context(runScript('prompt-router.mjs', { ...setup({ enrolled: true }), input: prompt('read the feedback log') }));

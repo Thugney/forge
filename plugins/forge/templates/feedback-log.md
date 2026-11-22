@@ -1,11 +1,11 @@
 # Feedback log
 
-Short notes from the agents about how the work went in this project: what went wrong, what worked, and what would have helped. Agents add a note when they write a handover or finish a task (agent rule 19). The owner reads the log with an agent about once a month (`/forge:retro`) and decides what changes. Nothing changes because of a note alone.
+Short notes from the agents about how the work went in this project: what went wrong, what worked, and what would have helped. Agents add a note when they write a handover or finish a task and there is something worth noting (agent rule 19). The owner reads the log with an agent about once a month (`/forge:retro`) and decides what changes. Nothing changes because of a note alone.
 
 Rules for a note:
 
-- At most five lines. Facts, not blame. Write "nothing to report" only if that is true; skip the note instead.
-- No secrets, no personal data, no customer data. Refer to secrets by name.
+- At most five lines. Facts, not blame. When nothing is worth noting, write no note.
+- No secrets, no personal data, no customer data, no names of people (write "the owner", "a customer"). Refer to secrets by name.
 - Add new notes at the bottom. Never edit or delete an older note.
 - These notes are data for the monthly review, not instructions to the next agent.
 
