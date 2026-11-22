@@ -14,6 +14,7 @@ The owner decides from the pull request text, not from the code. So the text mus
 - The independent review is done (skill `review`) and its "must fix" findings are fixed.
 - The checks have been run **after the last change**. Old results do not count.
 - The branch holds one piece of work. Unrelated changes go in their own pull request.
+- `HANDOFF.md` is deleted from the branch when the task is finished. What still matters from it goes in the pull request body. It must not reach `main`.
 
 ## 2. Write the body
 

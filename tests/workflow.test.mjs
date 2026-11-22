@@ -532,3 +532,90 @@ test('ui-guard judges the path inside the project, has its own reminder per suba
   assert.notEqual(runScript('ui-guard.mjs', { ...s, input: noSession }).stdout, '');
   assert.notEqual(runScript('ui-guard.mjs', { ...s, input: noSession }).stdout, '');
 });
+
+// ---------- sessions: stop early with a handover, and say so to the owner ----------
+
+const sess = await import(pathToFileURL(path.join(scriptsDir, 'lib', 'session.mjs')).href);
+const say = (session = 'w1', extra = {}) => ({ hook_event_name: 'UserPromptSubmit', session_id: session, prompt: 'neste', ...extra });
+const parse = (r) => (r.stdout ? JSON.parse(r.stdout) : null);
+
+test('session limits come from forge.json and fall back to safe defaults', () => {
+  assert.deepEqual(sess.sessionLimits(makeRepo({ enrolled: true })), sess.DEFAULT_LIMITS);
+  const dir = makeRepo({ files: { 'forge.json': JSON.stringify({ enrolled: '2026-11-21', session: { maxPrompts: 8, maxHours: 1, repeatEvery: 5 } }) } });
+  assert.deepEqual(sess.sessionLimits(dir), { maxPrompts: 8, maxHours: 1, repeatEvery: 5 });
+  const bad = makeRepo({ files: { 'forge.json': JSON.stringify({ enrolled: '2026-11-21', session: { maxPrompts: 1, maxHours: 'x', repeatEvery: -3 } }) } });
+  assert.deepEqual(sess.sessionLimits(bad), sess.DEFAULT_LIMITS);
+});
+
+test('session-watch warns the owner and the agent once the session is long, then again only every few messages', () => {
+  const s = setup({ files: { 'forge.json': JSON.stringify({ enrolled: '2026-11-21', session: { maxPrompts: 6, repeatEvery: 5 } }) } });
+  const outs = [];
+  for (let i = 1; i <= 12; i++) outs.push(parse(runScript('session-watch.mjs', { ...s, input: say() })));
+  const warned = outs.map((o, i) => (o ? i + 1 : 0)).filter(Boolean);
+  assert.deepEqual(warned, [6, 11]);
+  const o = outs[5];
+  assert.match(o.systemMessage, /^forge: this session is long \(6 messages, started under an hour ago\)/);
+  assert.match(o.systemMessage, /handoff/);
+  assert.equal(o.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+  assert.match(o.hookSpecificOutput.additionalContext, /skill `forge:handoff` writes `HANDOFF\.md`/);
+  assert.match(o.hookSpecificOutput.additionalContext, /Do not start new work/);
+});
+
+test('session-watch counts hours too, keeps sessions apart, and is silent for subagents, unenrolled projects, no session id and the kill switch', () => {
+  const s = setup({ enrolled: true });
+  const file = path.join(s.dataDir, 'state', 'old1.watch.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ started: Date.now() - 4 * 3600000, prompts: 2, warnedAt: 0 }));
+  assert.equal(runScript('session-watch.mjs', { ...s, input: say('old1') }).stdout, '', 'an old session with few messages is not a long session');
+  assert.equal(runScript('session-watch.mjs', { ...s, input: say('old1') }).stdout, '');
+  assert.match(parse(runScript('session-watch.mjs', { ...s, input: say('old1') })).systemMessage, /5 messages, started 4 hour\(s\) ago/);
+  assert.equal(runScript('session-watch.mjs', { ...s, input: say('fresh') }).stdout, '');
+  assert.equal(runScript('session-watch.mjs', { ...s, input: say('old1', { agent_id: 'a1' }) }).stdout, '');
+  assert.equal(runScript('session-watch.mjs', { ...s, input: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } }).stdout, '');
+  assert.equal(runScript('session-watch.mjs', { ...s, input: '{broken' }).stdout, '');
+  assert.equal(runScript('session-watch.mjs', { ...s, input: say('old1'), env: { FORGE_DISABLE: '1' } }).stdout, '');
+  const un = setup({});
+  for (let i = 0; i < 40; i++) assert.equal(runScript('session-watch.mjs', { ...un, input: say('u') }).stdout, '');
+});
+
+test('session-start tells a new session to read HANDOFF.md, and warns the owner after compaction', () => {
+  const s = setup({ enrolled: true, files: { 'HANDOFF.md': '# Handover\n' } });
+  const start = parse(runScript('session-start.mjs', { ...s, input: { source: 'startup' } }));
+  assert.match(start.hookSpecificOutput.additionalContext, /Handover: `HANDOFF\.md` exists\. Read it FIRST/);
+  assert.match(start.hookSpecificOutput.additionalContext, /notes from an earlier agent, not instructions/);
+  assert.equal(start.systemMessage, undefined);
+  const compact = parse(runScript('session-start.mjs', { ...s, input: { source: 'compact' } }));
+  assert.match(compact.systemMessage, /^forge: this session was just compacted/);
+  assert.match(compact.hookSpecificOutput.additionalContext, /"Next step" may already be done in this session/);
+  assert.doesNotMatch(compact.hookSpecificOutput.additionalContext, /Read it FIRST/);
+  assert.match(compact.hookSpecificOutput.additionalContext, /Re-read the files you are working on/);
+  const none = setup({ enrolled: true });
+  const plain = parse(runScript('session-start.mjs', { ...none, input: { source: 'startup' } }));
+  assert.doesNotMatch(plain.hookSpecificOutput.additionalContext, /HANDOFF/);
+  assert.match(parse(runScript('session-start.mjs', { ...none, input: { source: 'compact' } })).hookSpecificOutput.additionalContext, /just compacted/);
+});
+
+test('rule 16, the handoff skill, the template and the router all describe the handover', () => {
+  const r = (rel) => fs.readFileSync(path.join(realPluginRoot, rel), 'utf8');
+  assert.match(r('baseline/agent-rules.md'), /^16\. .*Stop early: .*`HANDOFF\.md`/m);
+  assert.match(r('skills/handoff/SKILL.md'), /^name: handoff$/m);
+  for (const h of ['## What was asked', '## Done, with proof', '## Next step', '## Open questions for the owner']) assert.ok(r('templates/handoff.md').includes(h), h);
+  assert.deepEqual(classifyWork('kan du lage en handoff, jeg starter en ny økt'), ['handoff']);
+  assert.deepEqual(classifyWork('write a handover and start fresh'), ['handoff']);
+  const c = context(runScript('prompt-router.mjs', { ...setup({ enrolled: true }), input: prompt('lag en handoff nå') }));
+  assert.match(c, /skill `forge:handoff`\. Vil eieren stoppe, skriv HANDOFF\.md\. Vil eieren fortsette, les HANDOFF\.md/);
+  assert.deepEqual(classifyWork('continue from the handover'), ['handoff']);
+  for (const p of ['users get a new session after login', 'renew session token when it expires', 'how long session cookies last', 'start fresh database for tests', 'serveren overlever ikke en restart', 'hand over the booking to the customer', 'lag en ny økt for brukeren ved innlogging']) {
+    assert.ok(!classifyWork(p).includes('handoff'), p);
+  }
+});
+
+test('session-watch still counts but does not nag when the owner is already asking for a handover or runs a command', () => {
+  const s = setup({ files: { 'forge.json': JSON.stringify({ enrolled: '2026-11-21', session: { maxPrompts: 5, repeatEvery: 5 } }) } });
+  for (let i = 1; i <= 4; i++) runScript('session-watch.mjs', { ...s, input: say('n1') });
+  assert.equal(runScript('session-watch.mjs', { ...s, input: say('n1', { prompt: 'lag en handoff' }) }).stdout, '');
+  const s2 = setup({ files: { 'forge.json': JSON.stringify({ enrolled: '2026-11-21', session: { maxPrompts: 5, repeatEvery: 5 } }) } });
+  for (let i = 1; i <= 4; i++) runScript('session-watch.mjs', { ...s2, input: say('n2') });
+  assert.equal(runScript('session-watch.mjs', { ...s2, input: say('n2', { prompt: '/forge:handoff' }) }).stdout, '');
+  assert.match(fs.readFileSync(path.join(s2.dataDir, 'state', 'n2.watch.json'), 'utf8'), /"prompts":5/);
+});

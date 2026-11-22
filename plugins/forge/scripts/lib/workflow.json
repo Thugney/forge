@@ -274,5 +274,23 @@
       "straitjacket",
       "tvangstrøye"
     ]
+  },
+  "handoff": {
+    "prefix": [
+      "handoff",
+      "handover",
+      "overlevering"
+    ],
+    "exact": [],
+    "phrases": [
+      "fresh session",
+      "wrap up the session",
+      "avslutt økten",
+      "start a new session",
+      "start en ny økt",
+      "starte en ny økt",
+      "write a handover",
+      "skriv en overlevering"
+    ]
   }
 }
