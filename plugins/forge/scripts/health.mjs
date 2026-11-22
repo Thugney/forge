@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectFacts, gitRoot, BIG_FILE_LINES } from './lib/facts.mjs';
 import { pluginName } from './lib/project.mjs';
+import { feedbackStatus, FEEDBACK_FILE } from './lib/session.mjs';
 
 /** Gjør fakta om til linjer: [ok], [fix] (bør rettes), [info]. */
 export function report(f) {
@@ -21,6 +22,10 @@ export function report(f) {
   else say('fix', 'No decision records in docs/decisions/: agents cannot see why things are the way they are.');
   say(f.standards ? 'ok' : 'fix', f.standards ? 'Written standards exist (docs/engineering/standards.md).' : 'No written standards (docs/engineering/standards.md): reviews have nothing to check against.');
   if (f.ui.files > 0) say(f.ui.design ? 'ok' : 'fix', f.ui.design ? 'The design system is written down (DESIGN.md).' : `No DESIGN.md, but ${f.ui.files} UI file(s): agents have no design system to follow. Run /${name}:ui to write down the design that is already there.`);
+  const fb = feedbackStatus(f.root);
+  if (!fb.exists) say('fix', `No feedback log (${FEEDBACK_FILE}): agents have nowhere to note what went wrong and what worked. Run /${name}:onboard.`);
+  else if (fb.due) say('fix', `The feedback log has ${fb.open} note(s) not yet reviewed, the oldest ${fb.oldestDays} days old. Read it together with /${name}:retro.`);
+  else say('ok', `Feedback log exists (${fb.open} note(s) since the last review).`);
   say(f.prTemplate ? 'ok' : 'fix', f.prTemplate ? 'Pull request template exists.' : 'No pull request template: evidence and merge risk are not asked for.');
 
   out.push('', 'Automatic checks');

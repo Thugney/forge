@@ -15,6 +15,7 @@ The owner decides from the pull request text, not from the code. So the text mus
 - The checks have been run **after the last change**. Old results do not count.
 - The branch holds one piece of work. Unrelated changes go in their own pull request.
 - `HANDOFF.md` is deleted from the branch when the task is finished. What still matters from it goes in the pull request body. It must not reach `main`.
+- Add a short dated note to `docs/engineering/feedback-log.md` when something went wrong or worked notably well in this task (agent rule 19; format in the file, or in `${CLAUDE_PLUGIN_ROOT}/templates/feedback-log.md` when the file is missing). This file stays and is merged with the work.
 
 ## 2. Write the body
 
