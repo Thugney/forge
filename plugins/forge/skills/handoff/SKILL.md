@@ -51,4 +51,4 @@ In two or three plain lines: what is done, what is next, and "start a new sessio
 
 ## What this skill does not do
 
-It cannot start a new session, and it cannot measure how full the session is: Claude Code gives hooks no such number. Forge counts messages and hours instead (change the limits in `forge.json`: `"session": { "maxPrompts": 30, "maxHours": 3 }`).
+It cannot start a new session, and it cannot measure how full the session is: Claude Code gives hooks no such number. Forge counts messages and the hours since the session started instead (change the limits in `forge.json`: `"session": { "maxPrompts": 30, "maxHours": 3 }`).

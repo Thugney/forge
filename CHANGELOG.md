@@ -3,11 +3,12 @@
 ## 3.0.0-preview.5 (stop early, hand over, start fresh)
 
 - New skill `handoff` and template `templates/handoff.md`: the agent writes `HANDOFF.md` in the repo root (what was asked, what is done with proof, the next step, open questions), commits it on the working branch, and tells the owner to start a new session. The file is deleted when the task is finished.
-- Agent rule 16 now says when to stop early and to read `HANDOFF.md` at the start of a session. This is the part that reaches Codex and cloud sessions.
+- Agent rule 16 now says when to stop early and to read `HANDOFF.md` at the start of a session. This is the part that reaches Codex and cloud sessions, once the rules in the project's `AGENTS.md` are refreshed (run `/forge:harden` again).
 - `session-start` hook: a new session in an enrolled project is told to read `HANDOFF.md` first. After a compaction (`source: compact`) the agent is told to re-read its files, and the owner sees a warning.
-- New hook `session-watch` (UserPromptSubmit): counts messages and hours per session. After 30 messages or 3 hours it shows the owner a warning (`systemMessage`) and tells the agent to offer a handover; it repeats every 15 messages. Limits per project in `forge.json`: `"session": { "maxPrompts": 30, "maxHours": 3, "repeatEvery": 15 }`.
+- New hook `session-watch` (UserPromptSubmit): counts messages and hours per session. After 30 messages, or 3 hours since the session started (and at least 5 messages), it shows the owner a warning (`systemMessage`) and tells the agent to offer a handover; it repeats every 15 messages. Limits per project in `forge.json`: `"session": { "maxPrompts": 30, "maxHours": 3, "repeatEvery": 15 }`.
 - Why counting and not a percentage: the Claude Code documentation gives hooks no context-usage number, and a plugin may not ship a status line. Forge does not read the undocumented transcript format. Use the tool's own display: the Context card in the desktop app, Context window in T3 Code's thread details, `/context` in the terminal.
-- The prompt router points "handoff", "new session" and similar to skill `handoff`.
+- The prompt router points "handoff", "handover", "start a new session" and similar to skill `handoff`. Skills `pr` and `merge` refuse a branch that still holds `HANDOFF.md`.
+- Not verified on a real screen: that the desktop app and T3 Code show the warning (`systemMessage`). The documentation says it is shown to the user; the tests only prove the output.
 
 ## 3.0.0-preview.4 (UI work follows the design system)
 

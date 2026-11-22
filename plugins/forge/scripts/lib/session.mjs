@@ -46,13 +46,14 @@ export function sessionLimits(root) {
   };
 }
 
-/** Finnes overleveringsfila? Gir alder i hele timer, eller null. Innholdet leses ikke her. */
-export function handoffAgeHours(root, now = Date.now()) {
+/**
+ * Finnes overleveringsfila? Innholdet leses ikke her. Filtiden brukes ikke: etter en utsjekking
+ * eller kloning er den tiden for utsjekkingen, ikke for når overleveringen ble skrevet.
+ */
+export function handoffExists(root) {
   try {
-    const st = fs.statSync(path.join(root, HANDOFF_FILE));
-    if (!st.isFile()) return null;
-    return Math.max(0, Math.floor((now - st.mtimeMs) / 3600000));
+    return fs.statSync(path.join(root, HANDOFF_FILE)).isFile();
   } catch {
-    return null;
+    return false;
   }
 }
