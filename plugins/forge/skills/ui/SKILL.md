@@ -18,12 +18,14 @@ The owner is not a developer, but the owner has eyes. UI is the one part of the 
 
 Then load the craft skills, each with one job, in this order. When they disagree, `DESIGN.md` wins:
 
-1. **Skill `site` (part of Forge)** decides the look: style, real photos, a palette taken from those photos, section order, signature moves, and the craft of product screens (detail pages, flows, forms, dashboards). Always load it for a new site, a redesign, a page the owner wants to look like reference designs, or a project with no `DESIGN.md`.
+1. **Skill `site` (part of Forge)** decides the look: style, real photos, a palette taken from those photos, section order, signature moves, and the craft of product screens (detail pages, flows, forms, dashboards).
+   - Always load it for a new project, a redesign the owner asked for, or a page the owner wants to look like reference designs.
+   - In an existing project without `DESIGN.md`, do step 2 below first. Then use `site` only for the parts the owner wants changed.
 2. **`ui-ux-pro-max`, if installed,** is a lookup for UX rules, accessibility and stack patterns. Once the look is set, ignore its palettes and styles.
 3. **`impeccable`, if installed,** is the polish pass for spacing, hierarchy and detail, inside the look that is set.
 4. **`frontend-design`, if installed,** is a fallback for craft when neither of the two above is installed.
 
-Forge does not copy the outside skills; they are installed and updated on their own. If neither `ui-ux-pro-max` nor `impeccable` is installed, carry on with `site` and this skill.
+Forge does not copy the outside skills; they are installed and updated on their own. If neither `ui-ux-pro-max` nor `impeccable` is installed, carry on with `site` and this skill. Tell the owner once that one of them would raise the quality. Installing it needs their yes (agent rule 5).
 
 ## 2. If there is no DESIGN.md
 

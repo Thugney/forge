@@ -11,7 +11,7 @@ This skill is the craft half of UI work. Skill `ui` runs the process (agent rule
 The order when they disagree:
 
 1. `DESIGN.md` in the project always wins.
-2. This skill sets the look of a new site, a redesign, or a project that has no `DESIGN.md` yet. It then writes the first `DESIGN.md`, which needs the owner's yes.
+2. This skill sets the look of a new site, or of a redesign the owner asked for. It then writes the first `DESIGN.md`, which needs the owner's yes. In an existing project without `DESIGN.md`, follow skill `ui` step 2 first: record the design that is already there. Use this skill only for the parts the owner wants changed. Never restyle a product on your own.
 3. `ui-ux-pro-max`, when installed, is a lookup for UX rules, accessibility and stack patterns. Ignore its palettes and styles once the look is set.
 4. `impeccable`, when installed, is the final polish pass, inside the look that is set.
 
@@ -79,8 +79,9 @@ The images decide the palette, so get them before anything else. Take the first 
 1. **The owner's own photos, screenshots or product renders.**
 2. **A free-licence stock library.**
    - With a key the owner has set (`UNSPLASH_ACCESS_KEY` or `PEXELS_API_KEY`), use the API. Refer to the key by its name only and never print it (agent rules 2 and 3).
-   - Without a key, search the web for the photo pages. Read each page's main image URL, download the image, then **look at it** before using it.
-   - Follow the provider's terms, and credit the photographers in `assets/CREDITS.md` and in the footer.
+   - Without a key, search the web for photo pages on free-licence libraries. On each page, check that the licence allows commercial use, and skip any photo marked as premium or "plus". Then read the page's main image URL, download the image, and **look at it** before using it.
+   - Follow the provider's terms. With the Unsplash API, use the image URLs it returns, with their size parameters, instead of re-encoding the files. Photos downloaded under the Unsplash or Pexels licence may be cropped and re-encoded.
+   - Credit the photographers in `assets/CREDITS.md` and in the footer.
 3. **An image-generation tool**, if one is installed. Installing one needs the owner's yes (agent rule 5).
 4. **Generated graphics in code.** Use these for archetype F and for brands with no photos: dotted particle waves, glowing node networks, isometric line drawings, or gradient meshes in the palette colours (SVG or canvas).
 5. **Nothing available.** Leave clearly marked image slots and hand over a shot list. Never fake photos with gradient blobs, emoji, or random hotlinks.
@@ -89,8 +90,8 @@ The images decide the palette, so get them before anything else. Take the first 
 
 Every photo must look as if it was shot on the same day by the same photographer.
 
-- Use the same light, colour temperature and grade throughout. Make a contact sheet (ImageMagick `montage`) of all chosen photos and check it before building.
-- Pick photos that show the place the business is actually in. A Cairo business needs Cairo, not a generic skyline.
+- Use the same light, colour temperature and grade throughout. Before building, look at all chosen photos side by side, for example on a contact sheet made with ImageMagick `montage`. Installing ImageMagick or an image converter needs the owner's yes (agent rule 5). Without one, look at the photos one by one.
+- Pick photos that show the place the business is actually in. A business in Lisbon needs Lisbon, not a generic skyline.
 - Archetypes A, D and E: cut-out subjects, or seamless backdrops.
 - Archetypes B, C and G: environmental shots.
 - Archetype H: one strong portrait.
@@ -113,7 +114,7 @@ Prompt pattern for image generation:
 
 ### Delivery
 
-- Use AVIF or WebP, cropped to the slot's ratio, with `width` and `height` set and real alt text.
+- Use AVIF or WebP where you may re-encode (see the ladder above), cropped to the slot's ratio. Set `width` and `height`, and write real alt text.
 - The hero gets `fetchpriority="high"`. Every other image gets `loading="lazy"`.
 
 ## 4. Palette from the hero
@@ -130,7 +131,14 @@ Pick four colours from the hero image, or from the product for archetypes D and 
 Derive the rest so that every neutral leans toward the brand:
 
 ```css
+/* Fixed hex values first: browsers without relative colour syntax use these. */
 :root {
+  --brand: #1f5c3a; --accent: #c99a3b;
+  --ink: #0f2418; --surface: #fbfaf7; --surface-2: #f2f1ea; --line: #e2e0d6;
+  --text: #1d2a22; --text-muted: #5f6b63;
+}
+/* Derived values for browsers that support it. */
+@supports (color: oklch(from red l c h)) { :root {
   --brand: #1f5c3a;   /* from the hero subject */
   --accent: #c99a3b;  /* highlight in the hero */
   --ink:        oklch(from var(--brand) 0.22 calc(c * 0.45) h);
@@ -143,12 +151,14 @@ Derive the rest so that every neutral leans toward the brand:
   --text:       oklch(from var(--brand) 0.24 0.02 h);
   --text-muted: oklch(from var(--brand) 0.50 0.02 h);
   --shadow: 0 1px 2px oklch(from var(--ink) l c h / 0.06), 0 12px 32px oklch(from var(--ink) l c h / 0.08);
-}
+} }
 ```
+
+Work out the fixed hex values from the derived ones in the browser, and keep both blocks in sync. A custom property declared twice in the same rule does not fall back: the second value wins even where the browser cannot use it. That is why the derived values sit in `@supports`.
 
 Rules:
 
-- **When the lightest tone has a different hue from the brand** (warm sand or haze next to a blue brand), derive `--surface`, `--surface-2` and `--line` from `--accent` or that tone instead. This gives a warm page with cool accents, for example Nile blue on sand.
+- **When the lightest tone has a different hue from the brand** (warm sand or haze next to a blue brand), derive `--surface`, `--surface-2` and `--line` from `--accent` or that tone instead. This gives a warm page with cool accents, for example sea blue on sand.
 - **Follow 60-30-10.** The surface takes 60% of the page, white cards and dark bands 30%, brand and accent 10%.
 - **No pure #000 and no untinted greys.** The near-black of archetypes D, F and G may be neutral, but it is never pure #000.
 - **Bento tints (F):** give each card its own soft tint, all at the same OKLCH lightness and chroma.
@@ -173,14 +183,15 @@ Use at most two families and four weights, self-hosted (Fontsource from npm, cop
 
 Scale:
 
-- Hero h1: `clamp(2.6rem, 6vw, 5.5rem)`, line-height 1.0–1.08.
-- Statement words and wordmarks: up to `clamp(4rem, 16vw, 14rem)`.
-- h2: `clamp(1.9rem, 3.6vw, 3rem)`.
+- Hero h1: `clamp(2.6rem, 1.4rem + 4.5vw, 5.5rem)`, line-height 1.0–1.08.
+- Statement words and wordmarks: up to `clamp(4rem, 2rem + 12vw, 14rem)`.
+- h2: `clamp(1.9rem, 1.3rem + 2.2vw, 3rem)`.
+- Always mix `rem` into fluid sizes. Sizes made of `vw` alone do not grow when the user zooms (WCAG 1.4.4).
 - Body: 1–1.125rem, line-height 1.6, at most about 60 characters per line.
 
 Headline patterns:
 
-- **Accent last line** (A, E): "Your home in Egypt, / **ready before you land.**"
+- **Accent last line** (A, E): "Your home abroad, / **ready before you land.**"
 - **Serif italic word** (B, F): "Furniture That / *Defines your space*".
 - **Giant word** (C, D, G): "ROOFING", "REST / BOLDLY".
 - **Letter-spaced frame** (D): "GET THE / **PUG** / OUTTA HERE".
@@ -291,7 +302,7 @@ Layout: container 1200–1280 px, section padding `clamp(64px, 9vw, 128px)`. Eve
 3. **Type interlocks with image.** The image card has a notch that holds the headline word. Build it with `clip-path` or stacked cards.
 4. **Serif italic word** inside every sans headline.
 5. **Statement paragraph** that fades from `--text` to `--text-muted`, or has italic serif words.
-6. **Marquee strip.** One line of huge, low-contrast or outlined text, scrolling slowly. It stops under `prefers-reduced-motion`.
+6. **Marquee strip.** One line of huge, low-contrast or outlined text, scrolling slowly. Give it a visible pause button, because WCAG 2.2.2 requires a way to stop content that moves by itself. It also stops under `prefers-reduced-motion`.
 7. **Labels as code**, such as `[Features]`, `(/featured)`, or `01 — Services`.
 8. **Hairline grid.** Cells with 1 px `--line` borders and no shadows.
 9. **Bento with real UI.** Product screens, charts or notifications rebuilt in HTML.
@@ -350,7 +361,17 @@ Take screenshots with the project's Playwright tests or a browser tool.
 - Check `document.documentElement.scrollWidth` at 390 px. It must equal 390.
 - Read the console for errors.
 
-Build the header and hero first. Take screenshots at 1440 and 390 px, check them against the quality bar below, and fix what fails. Then build the rest, take full-page shots, and check the bar again.
+Build the header and hero first. Take screenshots at 1440 and 390 px, check them against the quality bar below, and fix what fails.
+
+Then show the owner the direction and wait for their yes before building the rest (skill `ui`, step 3):
+
+- the hero screenshots;
+- the archetype;
+- the four colours;
+- the fonts;
+- the signature moves you chose.
+
+After the yes, build the rest, take full-page shots, and check the bar again.
 
 Quality bar:
 
@@ -465,6 +486,7 @@ Then cut:
 - Show payment methods as radio cards: card, Vipps, bank transfer, and so on.
 - Send the user to the provider's hosted checkout (Stripe Checkout, Vipps, Adyen) for the payment itself.
 - Never build card-number fields yourself, not even in a mock.
+- Real payments are a one-way door. Before wiring a payment provider or taking real money, stop and wait for the owner's yes (agent rule 9). Mark the pull request "Needs expert review" (agent rules 9 and 15).
 - Next to the pay button, show the cancellation terms in one line, plus "Secure payment by [provider]".
 
 **Save progress:**
@@ -476,7 +498,8 @@ Then cut:
 **Layout and fields:**
 
 - One column, with labels above the fields. Mark optional fields "(optional)", instead of marking required ones with stars.
-- Use real input types and `autocomplete`: `name`, `email`, `tel`, `country`, `bday`. Put the country code in its own select, next to the phone field.
+- Use real input types and `autocomplete`: `name`, `email`, `tel`, `country`. Put the country code in its own select, next to the phone field.
+- Ask only for the personal data the owner decided to collect. Add no field "because it is useful".
 - Input text is at least 16 px, so phones don't zoom in. Tap targets are at least 44 px.
 
 **Validation:**

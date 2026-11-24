@@ -1,6 +1,6 @@
 # forge · spec 003: skill `site`, utseendet på det en person ser
 
-**Status:** bygget, til testing hos eieren. **Dato:** 25. november 2026. **Bestilt av:** eieren, som delte over 30 referansedesign («elegant og profesjonelt, hver del matcher fargene på siden») og ba om en skill som bygger slike sider, og om UX på samme nivå.
+**Status:** bestilt og godkjent av eieren i samtale 25. november 2026 («ja, push når det er ferdig»); endelig godkjenning i pull requesten. **Dato:** 25. november 2026. **Bestilt av:** eieren, som delte over 30 referansedesign («elegant og profesjonelt, hver del matcher fargene på siden») og ba om en skill som bygger slike sider, og om UX på samme nivå.
 
 ## Mål
 
@@ -25,5 +25,5 @@ Skill `ui` sørger for prosessen (regel 20): designsystemet først, alle tilstan
 ## Bevis
 
 - `npm test`: alle tester grønne, med ny test for skill `site` og oppdatert rutertest.
-- Bygget med skillen: en markedsplass-forside og en hel bookingflyt (detaljside, kasse i fire steg, bekreftelse), med skjermbilder i 1440 px og 390 px og klikk gjennom flyten i Playwright.
+- Bygget med skillen i eierens økt (utenfor repoet): en markedsplass-forside og en hel bookingflyt (detaljside, kasse i fire steg, bekreftelse), med skjermbilder i 1440 px og 390 px og klikk gjennom flyten i Playwright. Resultatet står i pull requesten.
 - Ikke testet: i en ekte Claude Code-økt på Windows, og av en annen person.
