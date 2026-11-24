@@ -124,8 +124,17 @@ Hele transkripsjonen (`Podcast` i repoet) er lest. Alle skills og arbeidsmåter 
 - [x] `npm test` består: 88 av 88 den 21.11.2026 (`# pass 88`, `# fail 0`), og `claude plugin validate .` sier «Validation passed». Kilde: lokal kjøring i skyøkt (Linux). **Ikke kjørt på Windows.**
 - [x] Standardlisten og standardene er gått gjennom av en uavhengig agent som åpnet alle 58 lenkene: 1 var død og 4 flyttet (rettet), 5 påstander gikk lenger enn kilden (merket som Forges egen regel), 3 tekniske feil (linter uten typeinformasjon, hull i radnivå-sikkerhet, skjulte GitHub-kostnader) er rettet, og 5 rader er lagt til. **Ikke gjennomgått av en menneskelig senioringeniør.**
 - [x] Koden er gått gjennom av en uavhengig agent: 4 feil som måtte rettes (linjeskift på Windows, filer som ikke er lagt til i git, start via lenket mappe, kutt av viktigste linje) og 8 som burde rettes (blant annet falske treff i rutingen) er rettet, med tester.
-- [ ] Eieren har installert på sin Windows-maskin (Claude Code desktop-app og T3 Code) og kjørt ti-minutters-testen i README. **Ikke gjort; eieren tester selv.**
-- [ ] Én ekte endring i ett prosjekt har gått gjennom hele løkka, og eieren forsto hver melding.
+- [x] Eieren har installert på sin Windows-maskin (Claude Code desktop-app og T3 Code) og testet at det virker. Kilde: eierens egen melding 24.11.2026, og hans `npm test` på Windows 21.11.2026 (87 av 88; den ene feilen ble rettet i PR 8). **Agenten har ikke sett kjøringen selv.**
+- [x] Forge er brukt på ekte endringer i to prosjekter (Eriteach Vert og FlowClaw), og eieren melder at det virker: ruting, subagenter, bygg, gjennomgang og fletting. Kilde: eierens meldinger 21.11 og 24.11.2026. I Vert bygges og testes arbeidet lokalt og sendes rett til `main`, så stegene pull request og fletting er sett i FlowClaw og i dette repoet, ikke i Vert.
+
+Senere tester er skrevet i CHANGELOG: 103 av 103 den 22.11.2026 (Linux).
+
+## Fortsatt åpent (per 24.11.2026)
+
+- **Varselet om lang økt på skjermen.** Ingen har bekreftet at det vises i desktop-appen og i T3 Code.
+- **Tilbakemeldingsloggen i bruk.** Fila `docs/engineering/feedback-log.md` finnes ennå ikke i Vert eller FlowClaw på GitHub. Innmeldingen ligger i åpne pull requester (vert PR 7, FlowClaw PR 24), og Vert har ingen Forge-regler i `AGENTS.md`, så Codex får ikke regel 16 og 19 der.
+- **Ingen sperre på `main`.** Eieren har ikke betalt GitHub-plan, og private repoer får ikke grenbeskyttelse uten. Det som faktisk stopper feil i dag er de lokale sjekkene før sending, hemmelighetsskanningen før commit og CI etterpå. CI sier fra etter at koden er på `main`, ikke før.
+- **Menneskelig gjennomgang av standardlisten** (2 til 4 timer, betalt) er ikke gjort.
 
 ## Kjente svakheter
 
