@@ -1,8 +1,8 @@
 {
   "_comment": "Ordstammer (prefix), eksakte ord (exact) og fraser (phrases), alt i små bokstaver. Justeres her, ikke i koden.",
   "ui": {
-    "prefix": ["skjema", "knapp", "layout", "design", "komponent", "mobil", "portal", "button", "frontend", "css", "tailwind", "nettside", "landingsside", "dashboard", "modal", "skjerm", "responsiv", "responsive", "stilark", "figma", "typografi", "animasjon", "widget"],
-    "exact": ["ui", "ux", "side", "sider", "form", "forms", "page", "pages", "meny", "menu", "ikon", "icon", "farge", "farger", "color", "colors", "tema", "theme", "navbar", "header", "footer"],
+    "prefix": ["skjema", "knapp", "layout", "design", "komponent", "mobil", "portal", "button", "frontend", "css", "tailwind", "nettside", "landingsside", "dashboard", "modal", "skjerm", "responsiv", "responsive", "stilark", "figma", "typografi", "animasjon", "widget", "hjemmeside", "forside", "redesign", "nettbutikk", "webshop"],
+    "exact": ["ui", "ux", "side", "sider", "form", "forms", "page", "pages", "meny", "menu", "ikon", "icon", "farge", "farger", "color", "colors", "tema", "theme", "navbar", "header", "footer", "landing"],
     "phrases": ["dark mode", "mørk modus"]
   },
   "feature": {

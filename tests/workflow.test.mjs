@@ -521,6 +521,20 @@ test('rule 20, the ui skill, the reviewer and the templates all ask for proof on
   assert.match(r('templates/standards.md'), /^\| S22 \|/m);
 });
 
+test('skill site sets the look, works inside skill ui, and keeps references out of git', () => {
+  const r = (rel) => fs.readFileSync(path.join(realPluginRoot, rel), 'utf8');
+  const site = r('skills/site/SKILL.md');
+  assert.match(site, /^name: site$/m);
+  assert.match(site, /`DESIGN\.md` in the project always wins/);
+  assert.match(site, /not seen on a screen/);
+  assert.match(site, /^## 4\. Palette from the hero$/m);
+  assert.match(site, /^## 13\. App screens: flows, forms, detail pages, dashboards$/m);
+  assert.match(site, /Never publish invented reviews/);
+  assert.match(site, /Never build card-number fields yourself/);
+  assert.match(r('skills/ui/SKILL.md'), /Skill `site` \(part of Forge\)/);
+  assert.match(r('baseline/gitignore.txt'), /^design-references\/$/m);
+});
+
 test('ui-guard judges the path inside the project, has its own reminder per subagent, and always reminds without a session id', () => {
   const s = setup({ enrolled: true });
   const abs = path.join(s.project, 'web', 'app', 'page.tsx');

@@ -20,6 +20,7 @@ You decide **what** to build and for whom. The agent decides **how**, writes dow
 | **Tools that enforce it** | Strict TypeScript with no `any`, a linter where warnings fail, fast tests and CI that blocks a red pull request, set up by `/forge:checks` from ready templates. A **guard hook** tells the agent the moment an edit switches a check off (`any`, `@ts-ignore`, `eslint-disable`, a skipped test, `--no-verify`) |
 | **Routing hooks** | In enrolled projects, every message is matched to the right skill automatically, so you do not have to remember commands |
 | **Safety baseline** | Safe Claude Code settings, secret scanning before commit and in CI: [baseline/README.md](plugins/forge/baseline/README.md) |
+| **Design craft** | Skill `site` gives UI work a professional look: one of eight styles, real photos, a palette taken from the photos, two or three signature details, and rules for detail pages, flows, forms and dashboards. Your own reference screenshots can sit in `design-references/` (kept out of git) |
 | **Compliance guard** | Security and privacy requirements (GDPR, ISO 27001, SOC 2) built into specs, with evidence |
 
 ## The working loop
@@ -34,6 +35,7 @@ You can type the command, or just say what you want in your own words (Norwegian
 | The job is big | `/forge:spec` | Approve the spec |
 | Build one ticket | `/forge:build` | Nothing |
 | Anything a person sees: page, component, style, text | `/forge:ui` (the agent is also reminded the first time a session edits a UI file) | Look at the screenshots; say yes to anything new in the design |
+| A new site, a redesign, or a page that should look like your reference designs | `/forge:site` (runs inside `/forge:ui`: style, real photos, colours taken from the photos, signature details, and product screens such as booking and checkout) | Answer up to five business questions; look at the screenshots; say yes to `DESIGN.md` |
 | Set up or tighten the automatic checks | `/forge:checks` | Say yes to the development tools |
 | Independent check | `/forge:review` | Nothing |
 | Pull request with evidence and merge risk | `/forge:pr` | Try it in the product |

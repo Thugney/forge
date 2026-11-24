@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (skill site: the look of what a person sees)
+
+- New skill `site`: the craft half of UI work, next to skill `ui` (the process). It makes the agent:
+  - pick one of eight styles (warm commerce, editorial luxury, bold industrial, product spotlight, marketplace, tech and AI, dark statement, personal brand);
+  - get real photos before anything else, and take the palette from the main photo;
+  - follow a section order for that style;
+  - use two or three signature details across the page;
+  - check its own screenshots against a quality bar, in at least two rounds.
+- Part 13 of the skill covers product screens: detail pages, booking and checkout flows, forms, every state, confirmation screens, dashboards and phone patterns. It includes honest pricing (the full total on every step, extras off by default) and hands payment to the provider's own checkout page.
+- The order between design skills is now written down in skill `ui`: `DESIGN.md` wins, then `site` for the look, `ui-ux-pro-max` for UX rules (its palettes are ignored once the look is set), `impeccable` for the final polish, and `frontend-design` as a fallback. The prompt router and the `ui-guard` hook name `site`.
+- Routing words: "hjemmeside", "forside", "redesign", "nettbutikk", "webshop" and "landing" now count as UI work.
+- Reference screenshots: the skill reads `design-references/INDEX.md` (in the project or in `~/.claude/`), opens at most three images, and takes the system, never the pixels. These images are other designers' work, so the baseline `.gitignore` and this repo's `.gitignore` list `design-references/`.
+- Tested by building a marketplace home page and a full booking flow (detail page, four-step checkout, confirmation) with the skill, with screenshots at 1440 px and 390 px and a click-through in Playwright. Not yet tested inside a real Claude Code session on Windows, or by a second person.
+
 ## 3.0.0-preview.6 (feedback log, and the README says what is in real use)
 
 - Agent rule 19 now includes a feedback log: when the agent writes a handover or finishes a task, it adds a short dated note at the bottom of `docs/engineering/feedback-log.md` (what went wrong, what worked, what would help). The rule lives in `AGENTS.md`, so it also reaches Codex and cloud sessions, once the rules are refreshed (run `/forge:harden` again).
