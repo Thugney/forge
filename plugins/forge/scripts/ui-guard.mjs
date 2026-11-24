@@ -37,7 +37,7 @@ export function buildText(name, root, file) {
   if (have.length) lines.push(`1. Read ${have.map((d) => `\`${d}\``).join(' and ')} now if you have not in this session. Use only the colours, type, spacing and components defined there.`);
   else lines.push(`1. This project has no \`DESIGN.md\`. Follow the look of the existing pages exactly, and suggest \`/${name}:ui\` to the owner to write the design system down.`);
   if (have.length && missing.length) lines.push(`   (${missing.join(', ')} is missing; \`/${name}:ui\` can write it.)`);
-  lines.push(`2. Follow skill \`${name}:ui\`, and load the design skill that is installed (\`impeccable\`, \`ui-ux-pro-max\` or \`frontend-design\`) before more UI edits.`);
+  lines.push(`2. Follow skill \`${name}:ui\`, use skill \`${name}:site\` for the look, and load the design skills that are installed (\`ui-ux-pro-max\`, \`impeccable\` or \`frontend-design\`) before more UI edits.`);
   lines.push('3. Before you say it works: look at it in a real browser at phone width (390 px) and desktop, in each state (empty, loading, error, success), with the keyboard only, and right-to-left if the product has such a language. Put the screenshots in the pull request.');
   lines.push('4. If you cannot open a browser, say "not seen on a screen". Never call UI working from the code alone.');
   return lines.join('\n');

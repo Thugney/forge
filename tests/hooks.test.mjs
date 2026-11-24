@@ -103,7 +103,8 @@ test('prompt-router: enrolled repo gets [forge] text in the spec style', () => {
   assert.match(c, /1\. Spec først: ingen kode før eieren har godkjent omfanget\. Avklar med skill `forge:grill`/);
   assert.match(c, /2\. Krav: last skill `forge:compliance-guard` i modus gate FØR/);
   assert.match(c, /Aktive kontroller: DP-01, DP-02, GEN-01\./);
-  assert.match(c, /3\. UI \(regel 20\): skill `forge:ui` FØR du skriver UI-kode\. Les DESIGN\.md og PRODUCT\.md/);
+  assert.match(c, /3\. UI \(regel 20\): skill `forge:ui` FØR du skriver UI-kode, og `forge:site` for utseendet/);
+  assert.match(c, /Les DESIGN\.md og PRODUCT\.md/);
   assert.match(c, /4\. Modell: følg `forge:model-router`/);
   assert.ok(c.length <= 1500);
 });

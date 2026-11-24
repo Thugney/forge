@@ -12,3 +12,6 @@ id_ed25519*
 id_ecdsa*
 .claude/settings.local.json
 **/.claude/settings.local.json
+
+# Design references are other designers' work, kept for private study (forge skill site)
+design-references/
