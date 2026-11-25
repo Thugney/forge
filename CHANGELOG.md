@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (README describes the checks)
+
+- README: "Tools that enforce it" and the table of what is enforced now describe Oxlint, the ceilings, `npm run check`, the check before push (`npm run hooks:install`, which only the owner runs) and CI on pull requests only. The `handoff` and `retro` rows say what each one does.
+
 ## 3.0.0-preview.7 (checks from Eriteach Vert in every project, and skill site)
 
 ### Checks from Eriteach Vert in every project: Oxlint, ceilings, check before push, CI on pull requests
