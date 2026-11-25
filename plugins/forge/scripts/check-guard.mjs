@@ -15,12 +15,14 @@ const RULES = [
   ['lint-off', (f) => CODE.test(f), /(eslint-disable|biome-ignore|#\s*noqa\b|#\s*type:\s*ignore|@phpstan-ignore|\/\/\s*nolint)/, 'a comment that switches the linter or type checker off (standards S18)'],
   ['test-off', (f) => TEST.test(f), /(\b(describe|it|test)\.(skip|only)\s*\(|\bx(it|describe)\s*\(|\bfdescribe\s*\(|\bfit\s*\(|@pytest\.mark\.skip|@unittest\.skip|->markTestSkipped\()/, 'a skipped or `only` test (standards S18). A test that does not run proves nothing'],
   ['strict-off', (f) => /(^|[\\/])tsconfig[^\\/]*\.json$/i.test(f), /"(strict|noImplicitAny|strictNullChecks)"\s*:\s*false/, 'TypeScript strictness switched off (standards T1)'],
+  ['ceiling', (f) => /(^|[\\/])checks[\\/](lint|size)-baseline\.json$/i.test(f), /\S/, 'a hand edit of a lint or size ceiling. Only `npm run lint:update` and `npm run check:size -- --update` write it, and only downwards; the copy on main wins anyway'],
 ];
 
 const BASH_RULES = [
   [/\s--no-verify\b/, '`--no-verify` skips the commit checks (agent rule 7)'],
   [/\bgit\s+push\b[^|;&]*\s(--force\b(?!-with-lease)|-f\b)/, 'a force-push (agent rule 7)'],
   [/\b(HUSKY|SKIP_[A-Z_]*CHECKS?)=(0|1|true)\b/, 'an environment switch that skips the commit checks'],
+  [/\bcore\.hooksPath\b/, 'changing where git looks for hooks. Git hooks are the owner\'s to install (`npm run hooks:install`); never work around that'],
 ];
 
 /** Teksten verktøyet la til: Write (content), Edit (new_string), MultiEdit (edits[].new_string). */

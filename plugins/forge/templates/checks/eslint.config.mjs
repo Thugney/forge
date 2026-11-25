@@ -1,13 +1,16 @@
 // ESLint with type information, from the Forge checks template.
 // Before installing, check the current setup on https://typescript-eslint.io/getting-started/typed-linting/
 // Needs (with the owner's yes): eslint, @eslint/js, typescript-eslint as devDependencies.
-// package.json scripts:  "lint": "eslint . --max-warnings 0",  "typecheck": "tsc --noEmit"
+// For TypeScript 7 or newer, typescript-eslint cannot run: use .oxlintrc.json instead (skill checks, part 3).
+// package.json scripts:  "lint": "node scripts/lint-ratchet.mjs" (counts warnings too; new findings fail),
+// or "lint": "eslint . --max-warnings 0" in a project with no old findings.  "typecheck": "tsc --noEmit"
 import eslint from '@eslint/js';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['dist/', 'build/', '.next/', 'coverage/', 'node_modules/'] },
+  // The Forge check scripts are plain JavaScript tools, tested in Forge; linting them with type rules only adds noise.
+  { ignores: ['dist/', 'build/', '.next/', 'coverage/', 'node_modules/', 'scripts/lint-ratchet.mjs', 'scripts/size-ratchet.mjs', 'scripts/ratchet-common.mjs', 'scripts/install-hooks.mjs'] },
   eslint.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   {

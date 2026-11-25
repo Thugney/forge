@@ -60,6 +60,37 @@ function tsStrict(root, files) {
   return false;
 }
 
+/** The pre-push hook: 'ours' (installed from this plugin's template, by its marker), 'other' (someone else's), or 'none'. Reads core.hooksPath too. */
+function prePushState(root) {
+  const cfg = spawnSync('git', ['config', '--get', 'core.hooksPath'], { cwd: root, encoding: 'utf8' });
+  let dir = cfg.status === 0 ? cfg.stdout.trim() : '';
+  if (dir) dir = path.resolve(root, dir);
+  else {
+    const r = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8' });
+    if (r.error || r.status !== 0) return 'none';
+    dir = path.join(path.resolve(root, r.stdout.trim()), 'hooks');
+  }
+  let text = '';
+  try {
+    text = fs.readFileSync(path.join(dir, 'pre-push'), 'utf8');
+  } catch {
+    return 'none';
+  }
+  return text.includes(`${pluginName()}-pre-push`) ? 'ours' : 'other';
+}
+
+/** Which linter is configured, by its config file. */
+function linterName(root, files, pkg) {
+  const any = (re) => files.some((f) => re.test(f));
+  if (any(/(^|\/)(\.oxlintrc\.json|oxlint\.config\.[cm]?[jt]s)$/)) return 'oxlint';
+  if (any(/(^|\/)(eslint\.config\.[cm]?[jt]s|\.eslintrc(\.[a-z]+)?)$/) || Boolean(pkg.eslintConfig)) return 'eslint';
+  if (any(/(^|\/)biome\.jsonc?$/)) return 'biome';
+  if (any(/(^|\/)\.?ruff\.toml$/) || /\[tool\.ruff/.test(read(root, 'pyproject.toml'))) return 'ruff';
+  if (any(/(^|\/)phpstan\.neon(\.dist)?$/)) return 'phpstan';
+  if (any(/(^|\/)\.golangci\.ya?ml$/)) return 'golangci-lint';
+  return null;
+}
+
 function rulesState(root) {
   const name = pluginName();
   const start = `<!-- ${name}:agent-rules:start -->`;
@@ -168,6 +199,8 @@ export function collectFacts(root) {
       workflows: workflows.length,
       secretScan: /gitleaks|trufflehog|secret-scanning/i.test(workflowText),
       runsTests: /\b(npm (run )?test|pnpm (run )?test|yarn (run )?test|bun (run )?test|deno test|pytest|tox|go test|cargo test|dotnet test|mvn |gradlew? |phpunit|rspec|jest|node --test|vitest|playwright|make test)/i.test(workflowText),
+      // Runs on every push, not only on pull requests: spends Actions minutes on a private repo.
+      onPush: /(^|\n)\s*push\s*:|\bon\s*:\s*\[[^\]]*\bpush\b|\bon\s*:\s*push\b/.test(workflowText),
       unpinnedActions: (workflowText.match(/uses:\s*[^\s#@]+@(?![0-9a-f]{40}\b)[^\s#]+/g) || []).filter((u) => !/uses:\s*(\.\/|docker:\/\/)/.test(u)).length,
     },
     dependencyUpdates: ['.github/dependabot.yml', '.github/dependabot.yaml', 'renovate.json', 'renovate.json5', '.renovaterc', '.renovaterc.json', '.renovaterc.json5', '.github/renovate.json', '.github/renovate.json5', '.gitlab/renovate.json']
@@ -177,7 +210,15 @@ export function collectFacts(root) {
     node: exists(root, 'package.json')
       ? { test: hasScript(/^test/), lint: hasScript(/lint/), typecheck: hasScript(/type-?check|^tsc$/) || /tsc\b/.test(Object.values(scripts).join(' ')) }
       : null,
-    lintConfig: files.some((f) => /(^|\/)(eslint\.config\.[cm]?[jt]s|\.eslintrc(\.[a-z]+)?|biome\.jsonc?|ruff\.toml|\.ruff\.toml|phpstan\.neon(\.dist)?|\.golangci\.ya?ml)$/.test(f)) || /\[tool\.ruff/.test(read(root, 'pyproject.toml')) || Boolean(pkg.eslintConfig),
+    linter: linterName(root, files, pkg),
+    lintConfig: linterName(root, files, pkg) !== null,
+    checks: {
+      script: hasScript(/^check$/),
+      lintBaseline: has('checks/lint-baseline.json'),
+      sizeBaseline: has('checks/size-baseline.json'),
+      prePush: prePushState(root),
+      installer: has('scripts/install-hooks.mjs'),
+    },
     tsStrict: tsStrict(root, files),
     size: {
       codeFiles: code.length,

@@ -9,7 +9,7 @@ The code is the place agents work in. When it gets messy, every later task gets 
 
 ## 1. Measure
 
-Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/health.mjs"` in the project root (add `--json` for details). It only reads. It reports foundations (rules, glossary, decision records, standards, pull request template), automatic checks (CI, tests, secret scan, dependency updates, lockfile, strict types) and size (large files, test files).
+Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/health.mjs"` in the project root (add `--json` for details). It only reads. It reports foundations (rules, glossary, decision records, standards, pull request template), automatic checks (CI and whether it runs on every push, tests, secret scan, dependency updates, lockfile, strict types, which linter, the `check` script, the lint and size ceilings, and whether the check before push is installed) and size (large files, test files).
 
 Then run the project's own tests, type check and linter, and note what fails.
 

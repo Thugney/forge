@@ -33,7 +33,7 @@ Use the repo's merge method (squash unless the repo says otherwise). Never force
 
 ## 4. After the merge
 
-- Watch `main`: the checks, and the deploy if the project deploys from CI. Try the "for the owner to try" steps on the deployed product when you can reach it.
+- Watch `main`: the checks, and the deploy if the project deploys from CI. Where CI runs only on pull requests (the Forge template), update the local `main` and run `npm run check` and the tests there once; two pull requests that were each green can break each other. Try the "for the owner to try" steps on the deployed product when you can reach it.
 - If `main` or the product breaks: for a two-way door, open a revert pull request at once and tell the owner. For a one-way door, stop and tell the owner before doing anything more.
 - Close the ticket and tick it off in the spec. Delete the merged branch only if the owner has said so or the repo does it automatically.
 - Tell the owner in two lines: what is live now, and what to keep an eye on.

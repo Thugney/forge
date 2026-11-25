@@ -1,16 +1,23 @@
-# Checks on every pull request and on main. Red means no merge.
+# Checks on every pull request. Red means no merge.
 # From the Forge checks template. Adjust the script names to the ones in package.json.
 # Actions are pinned to a full commit SHA; Dependabot keeps them current.
+#
+# Why pull requests only, and not every push to main: on a private repo GitHub Actions costs money.
+# GitHub Free includes $12 of runner time a month (about 2,000 minutes on standard Linux at $0.006 a minute);
+# public repos are free. Work reaches main through a pull request that already ran these checks, so a second run
+# on main spends minutes for little. The pre-push hook (npm run check) covers direct pushes on the owner's machine.
+# Prices: https://docs.github.com/en/billing/concepts/product-billing/github-actions (check the billing page
+# in the GitHub settings for what this account actually uses). "Run workflow" in the Actions tab starts it by hand.
 name: checks
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to the same pull request stops the old run, so minutes are not spent twice.
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
@@ -24,6 +31,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Full history with the base branch, so the lint and size ceilings stored on main apply here too.
+          # Without it, a pull request could raise its own ceiling file.
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json # reads "engines.node"; or use: node-version: lts/*
@@ -32,7 +42,9 @@ jobs:
         run: npm ci
       - name: Type check
         run: npm run typecheck
-      - name: Linter (warnings fail)
+      - name: Linter (ceiling in checks/lint-baseline.json, new findings fail)
         run: npm run lint
+      - name: Big files do not grow (checks/size-baseline.json)
+        run: npm run check:size
       - name: Tests
         run: npm test
