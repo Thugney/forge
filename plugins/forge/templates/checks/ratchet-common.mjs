@@ -19,12 +19,14 @@ export function mainRefs(root) {
 export function ceilingsOnMain(root, rel) {
   const out = [];
   for (const ref of mainRefs(root)) {
-    const r = spawnSync('git', ['show', `${ref}:${rel}`], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    // './' makes git read the path from the project folder, so a project in a subfolder of the repo works too.
+    const r = spawnSync('git', ['show', `${ref}:./${rel}`], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     if (r.status !== 0 || r.stdout.trim() === '') continue;
     try {
       out.push(JSON.parse(r.stdout));
     } catch {
-      console.error(`The ceiling ${rel} on ${ref} is not valid JSON; it is ignored. Fix it on ${ref}.`);
+      console.error(`The ceiling ${rel} on ${ref} is not valid JSON, so it cannot be checked. Fix it on ${ref}.`);
+      process.exit(2);
     }
   }
   return out;

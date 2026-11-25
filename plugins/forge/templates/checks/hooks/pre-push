@@ -4,12 +4,14 @@
 # The owner installs it with: npm run hooks:install (agents are not allowed to install git hooks).
 # Never skip it with --no-verify (agent rule 7).
 # Note: it checks the working copy as it is, not only the commits being pushed.
+project_dir="." # the project folder inside the repo; install-hooks.mjs fills this in
 root="$(git rev-parse --show-toplevel)" || exit 1
-if [ ! -d "$root/node_modules" ]; then
-  echo "Push stopped: dependencies are missing in $root (a new worktree?). Run npm ci there first." >&2
+dir="$root/$project_dir"
+if [ ! -d "$dir/node_modules" ]; then
+  echo "Push stopped: dependencies are missing in $dir (a new worktree?). Run npm ci there first." >&2
   exit 1
 fi
-cd "$root" && npm run --silent check || {
+cd "$dir" && npm run --silent check || {
   echo "Push stopped: npm run check failed. Fix the errors above and push again." >&2
   exit 1
 }

@@ -9,7 +9,8 @@
 - `health` knows Oxlint, and reports the `check` script, the ceilings, whether the check before push is installed, and CI that runs on every push. The guard hook flags a hand-edited ceiling file and a changed `core.hooksPath`.
 - Wired into `start`, `onboard`, `build` (parallel worktrees), `merge` (run the checks on `main` after a merge when CI runs only on pull requests), the standard list (rows 15 and 18) and the standards template (S18, S19). Spec: `specs/004-checks-ratchet/spec.md`.
 - To get this in a project that is already set up: run `/forge:checks`. Existing files are never overwritten, so the standards rows S18 and S19 change only in new projects.
-- Not tested with the real Oxlint or ESLint binaries (the tests use fake linters that print the same JSON), or with a real push through the hook.
+- After an independent review: the ceiling on `main` now also applies when the project lives in a subfolder of the repo (it was silently skipped there), and the installer and hook support that layout; the installer finds the right git folder from any working folder and writes Unix line endings; the lint script also stops when Oxlint checks no files, ends abnormally, or every finding of a ceiling of 10 or more vanishes; the guard flags every hand edit of a ceiling (also a raise of the same length), edits of the ratchet scripts, linter rules switched off or files ignored, and `--confirm-drop`; health reads only the `on:` trigger, so a Docker `push: true` step or a release on tags is not reported as CI on every push; the skill states the trade-off for pushes straight to `main`.
+- Tested with the real Oxlint 1.95 type-aware binary in a throwaway project (findings counted, a new floating promise fails, about 0.7 seconds). Not tested with the real ESLint binary (fake linter with the same JSON), or with a real push through the hook.
 
 ## Unreleased (skill site: the look of what a person sees)
 

@@ -10,7 +10,9 @@
 // Guards, so a broken linter cannot look green (exit code 2, never "ok"):
 // - Oxlint wrote to stderr, ESLint crashed (exit code 2), or the output was not JSON.
 // - All type-based findings (no-unsafe-*) vanished while the ceiling has some: type checking probably stopped working.
-// - The count fell by more than 20% in one run (ceiling of 50 findings or more).
+// - Oxlint checked no files, or ended in a way that is neither "clean" nor "findings".
+// - The count fell by more than 20% in one run (ceiling of 50 findings or more), or every finding vanished
+//   (ceiling of 10 or more).
 // The last two can be passed only together with --update and --confirm-drop, after checking that the linter works.
 import { spawnSync } from 'node:child_process';
 import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -45,6 +47,11 @@ if (!(update && confirmDrop)) {
     fail(2, `The linter found no type-based findings (no-unsafe-*) against a ceiling of ${unsafe(baseline)}. Type checking in the linter has probably stopped working.\n` +
       'Check that the linter works. If every one of them was really fixed, lower the ceiling with: npm run lint:update -- --confirm-drop');
   }
+  if (total(baseline) >= 10 && total(current) === 0) {
+    fail(2, `Every one of ${total(baseline)} findings vanished in one run. Check that the linter works.
+` +
+      'If it is real, lower the ceiling with: npm run lint:update -- --confirm-drop, and say so in the pull request.');
+  }
   if (total(baseline) >= DROP_GUARD_MIN && total(current) < total(baseline) * 0.8) {
     fail(2, `The number of findings fell from ${total(baseline)} to ${total(current)} in one run. That is too much to be fixed code; check that the linter works.\n` +
       'If it is real, lower the ceiling with: npm run lint:update -- --confirm-drop, and say so in the pull request.');
@@ -60,6 +67,9 @@ for (const [file, rules] of Object.entries(current)) {
 }
 
 if (update) {
+  if (!local.exists && onMain.length > 0) {
+    fail(1, `${BASELINE} is missing here but exists on main. Restore it first: git checkout origin/main -- ${BASELINE}`);
+  }
   if (over.length > 0 && (local.exists || onMain.length > 0)) {
     fail(1, 'The ceiling can only go down. These are over it and must be fixed first:\n  ' + over.join('\n  '));
   }
@@ -112,6 +122,9 @@ function runLinter(name) {
     if (!existsSync(bin)) fail(2, 'Oxlint is not installed here. Run npm ci first.');
     const r = spawnSync(process.execPath, [bin, '--type-aware', '--report-unused-disable-directives', '-f', 'json'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     if (r.error) throw r.error;
+    // Oxlint: 0 = clean, 1 = findings. Anything else (or a kill signal) means it did not finish.
+    if (r.signal || (r.status !== 0 && r.status !== 1)) fail(2, `Oxlint did not finish (exit ${r.status ?? r.signal}), so the result cannot be trusted:
+` + r.stderr.slice(0, 2000));
     if (r.stderr.trim() !== '') fail(2, 'Oxlint wrote errors, so the result cannot be trusted:\n' + r.stderr.slice(0, 2000));
     let parsed;
     try {
@@ -120,6 +133,7 @@ function runLinter(name) {
       fail(2, 'Oxlint did not return JSON. Output:\n' + r.stdout.slice(0, 2000));
     }
     if (!parsed || !Array.isArray(parsed.diagnostics)) fail(2, 'Oxlint returned JSON without a diagnostics list; the output format may have changed.');
+    if (parsed.number_of_files === 0) fail(2, 'Oxlint checked no files. Check ignorePatterns in .oxlintrc.json and that the code is in this folder.');
     return parsed.diagnostics.map((d) => ({
       file: rel(d.filename),
       rule: d.code ?? 'unused-disable-directive',

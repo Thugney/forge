@@ -41,4 +41,6 @@ I Eriteach Vert kunne ikke Forge-standarden (ESLint med typescript-eslint) kjør
 ## Bevis
 
 - `npm test` i Forge: se pull requesten (nye tester i `tests/checks-templates.test.mjs` og `tests/workflow.test.mjs`).
-- Ikke testet: med ekte Oxlint og ESLint i et nytt prosjekt (testene bruker falske linterer som skriver samme JSON-format), og pre-push-hooken i en ekte push.
+- Prøvd med ekte Oxlint (typebasert) i et kasteprosjekt: funn telles, et nytt funn feiler, ca. 0,7 sekunder.
+- Uavhengig gjennomgang: ett må-rettes (taket på main ble hoppet over når prosjektet lå i en undermappe) og åtte bør-rettes; alle rettet, med tester.
+- Ikke testet: med ekte ESLint (testene bruker en falsk linter med samme JSON-format), og pre-push-hooken i en ekte push.

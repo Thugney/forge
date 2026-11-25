@@ -4,6 +4,7 @@
 //   npm run check:size                 fails when a listed file gets longer, or a new file goes over LIMIT lines
 //   npm run check:size -- --update     lowers the numbers after a file is split up (never raises them)
 // The ceiling stored on main applies as well, so editing or deleting the local file cannot raise it.
+// Renaming or moving a big file makes it a new file: it must then be under LIMIT lines (split it while moving).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -68,6 +69,10 @@ for (const f of files.sort()) {
 }
 
 if (update) {
+  if (!local.exists && onMain.length > 0) {
+    console.error(`${BASELINE} is missing here but exists on main. Restore it first: git checkout origin/main -- ${BASELINE}`);
+    process.exit(1);
+  }
   if (problems.length > 0 && (local.exists || onMain.length > 0)) {
     console.error('The ceiling can only go down. These files are too long:\n  ' + problems.join('\n  '));
     process.exit(1);

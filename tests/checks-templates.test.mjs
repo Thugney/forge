@@ -125,6 +125,50 @@ test('lint ceiling: a broken linter never looks green (stderr, vanished type fin
   assert.equal(run(dir, 'lint-ratchet.mjs').status, 0);
 });
 
+test('lint ceiling: the copy on main applies when the project lives in a subfolder of the repo', () => {
+  const repo = tmp('forge-mono-');
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+  const dir = path.join(repo, 'web');
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  for (const f of ['ratchet-common.mjs', 'lint-ratchet.mjs', 'size-ratchet.mjs']) fs.copyFileSync(path.join(T, f), path.join(dir, 'scripts', f));
+  write(repo, '.gitignore', 'node_modules/\nfindings.json\n');
+  fakeOxlint(dir);
+  findings(dir, [finding('src/a.ts', 'eslint(eqeqeq)')]);
+  write(dir, 'src/big.ts', linesOf(600));
+  assert.equal(run(dir, 'lint-ratchet.mjs', '--update').status, 0);
+  assert.equal(run(dir, 'size-ratchet.mjs', '--update').status, 0);
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-qm', 'ceilings');
+  git(repo, 'switch', '-qc', 'feature');
+
+  findings(dir, many(3, 'src/a.ts', 'eslint(eqeqeq)'));
+  write(dir, 'checks/lint-baseline.json', JSON.stringify({ 'src/a.ts': { 'eslint(eqeqeq)': 9 } }));
+  assert.equal(run(dir, 'lint-ratchet.mjs').status, 1, 'hand-raised lint ceiling in a subfolder is ignored');
+  write(dir, 'src/big.ts', linesOf(700));
+  write(dir, 'checks/size-baseline.json', JSON.stringify({ 'src/big.ts': 800 }));
+  assert.equal(run(dir, 'size-ratchet.mjs').status, 1, 'hand-raised size ceiling in a subfolder is ignored');
+});
+
+test('lint ceiling: Oxlint that checks no files, ends abnormally, or loses every finding is not ok', () => {
+  const dir = project();
+  fakeOxlint(dir);
+  findings(dir, []);
+  write(dir, 'node_modules/oxlint/bin/oxlint', "process.stdout.write(JSON.stringify({ diagnostics: [], number_of_files: 0 }));");
+  const none = run(dir, 'lint-ratchet.mjs');
+  assert.equal(none.status, 2);
+  assert.match(none.stderr, /checked no files/);
+  write(dir, 'node_modules/oxlint/bin/oxlint', "process.stdout.write(JSON.stringify({ diagnostics: [] })); process.exit(3);");
+  assert.equal(run(dir, 'lint-ratchet.mjs').status, 2);
+
+  fakeOxlint(dir);
+  findings(dir, many(12, 'src/a.ts', 'eslint(eqeqeq)'));
+  assert.equal(run(dir, 'lint-ratchet.mjs', '--update').status, 0);
+  findings(dir, []);
+  const gone = run(dir, 'lint-ratchet.mjs');
+  assert.equal(gone.status, 2);
+  assert.match(gone.stderr, /Every one of 12 findings vanished/);
+});
+
 test('lint ceiling: a small project may fix most of its findings without the drop guard', () => {
   const dir = project();
   fakeOxlint(dir);
@@ -229,6 +273,21 @@ test('install-hooks puts the hook in the shared folder for every worktree, and n
   assert.equal(foreign.status, 1);
   assert.match(foreign.stderr, /different pre-push hook/);
   assert.equal(fs.readFileSync(hook, 'utf8'), '#!/bin/sh\necho mine\n');
+});
+
+test('install-hooks works from any folder, for a project in a subfolder, and writes Unix line endings', () => {
+  const repo = tmp('forge-mono-');
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+  const dir = path.join(repo, 'apps', 'web');
+  fs.mkdirSync(path.join(dir, 'scripts', 'hooks'), { recursive: true });
+  fs.copyFileSync(path.join(T, 'install-hooks.mjs'), path.join(dir, 'scripts', 'install-hooks.mjs'));
+  write(dir, 'scripts/hooks/pre-push', fs.readFileSync(path.join(T, 'hooks', 'pre-push'), 'utf8').replace(/\n/g, '\r\n'));
+  const r = spawnSync(process.execPath, ['install-hooks.mjs'], { cwd: path.join(dir, 'scripts'), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const hook = fs.readFileSync(path.join(repo, '.git', 'hooks', 'pre-push'), 'utf8');
+  assert.ok(!hook.includes('\r'), 'no Windows line endings');
+  assert.match(hook, /^project_dir="apps\/web"/m);
+  assert.equal(fs.existsSync(path.join(dir, 'scripts', '.git')), false);
 });
 
 test('install-hooks refuses when the repo uses its own hooks folder', () => {

@@ -737,6 +737,18 @@ test('health asks for a size ceiling when big files exist, and for a check scrip
   assert.match(text, /\[fix\] No check before push/);
 });
 
+test('CI on push means the trigger, not a Docker step or a release on tags', async () => {
+  const { onPushToBranches } = await import(pathToFileURL(path.join(scriptsDir, 'lib', 'facts.mjs')).href);
+  assert.equal(onPushToBranches('on:\n  push:\n    branches: [main]\n  pull_request:\n'), true);
+  assert.equal(onPushToBranches('on: [push, pull_request]\n'), true);
+  assert.equal(onPushToBranches('on: push\n'), true);
+  assert.equal(onPushToBranches('"on":\n  push:\n'), true);
+  assert.equal(onPushToBranches('on:\n  pull_request:\njobs:\n  b:\n    steps:\n      - uses: docker/build-push-action@x\n        with:\n          push: true\n'), false);
+  assert.equal(onPushToBranches('on:\n  push:\n    tags: ["v*"]\n'), false);
+  assert.equal(onPushToBranches('on:\n  pull_request:\n  workflow_dispatch:\n'), false);
+  assert.equal(onPushToBranches('# on: push\non:\n  pull_request:\n'), false);
+});
+
 test('health reads the hook from core.hooksPath when the repo sets one', () => {
   const dir = makeRepo({ files: { '.husky/pre-push': '#!/bin/sh\n# forge-pre-push\n' } });
   spawnSync('git', ['config', 'core.hooksPath', '.husky'], { cwd: dir });
@@ -750,15 +762,29 @@ test('check-guard flags a hand-edited lint or size ceiling and a redirected hook
     [{ tool_name: 'Bash', tool_input: { command: 'git config core.hooksPath /dev/null' } }, /owner's to install/],
   ];
   for (const [input, re] of cases) assert.match(context(guard(input)) || '', re, JSON.stringify(input.tool_input));
-  assert.equal(guard(edit('checks/lint-baseline.json', '"x": 1', '"x": 2')).stdout, '', 'same length is not flagged');
+  assert.match(context(guard(edit('checks/lint-baseline.json', '"x": 2', '"x": 1'))) || '', /hand edit/, 'a raise of the same length is flagged too');
   assert.equal(guard(edit('docs/checks.md', 'size-baseline.json: 900')).stdout, '');
 });
 
+test('check-guard flags edits of the ratchet scripts, linter rules switched off, ignored files and --confirm-drop', () => {
+  const cases = [
+    [edit('scripts/size-ratchet.mjs', 'const LIMIT = 900;', 'const LIMIT = 500;'), /script that guards the lint or size ceiling/],
+    [edit('web/scripts/ratchet-common.mjs', '// x'), /script that guards/],
+    [edit('.oxlintrc.json', '"typescript/no-explicit-any": "off"', '"typescript/no-explicit-any": "error"'), /linter rule switched off/],
+    [edit('.oxlintrc.json', '"ignorePatterns": ["src/**"]'), /linter rule switched off/],
+    [edit('eslint.config.mjs', "{ ignores: ['src/'] },"), /linter rule switched off/],
+    [{ tool_name: 'Bash', tool_input: { command: 'npm run lint:update -- --confirm-drop' } }, /planted mistake/],
+  ];
+  for (const [input, re] of cases) assert.match(context(guard(input)) || '', re, JSON.stringify(input.tool_input));
+  assert.equal(guard(edit('.oxlintrc.json', '"eqeqeq": "error"')).stdout, '', 'turning a rule on is fine');
+  assert.equal(guard(edit('src/ratchet.ts', 'const LIMIT = 900;')).stdout, '');
+});
+
 test('check-guard flags git config writes to the hooks folder, not reads or mentions', () => {
-  for (const command of ['git config core.hooksPath /dev/null', 'git config --local core.hooksPath x', 'git -c user.name=a -c core.hooksPath= push']) {
+  for (const command of ['git config core.hooksPath /dev/null', 'git config --local core.hooksPath x', 'git -c user.name=a -c core.hooksPath= push', 'git -c "core.hooksPath=/x" push', 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git push']) {
     assert.match(context(guard({ tool_name: 'Bash', tool_input: { command } })) || '', /owner's to install/, command);
   }
-  for (const command of ['git config --get core.hooksPath', 'git commit -m "docs: core.hooksPath note"', 'echo core.hooksPath']) {
+  for (const command of ['git config --get core.hooksPath', 'git config get core.hooksPath', 'git commit -m "docs: core.hooksPath note"', 'echo core.hooksPath']) {
     assert.equal(guard({ tool_name: 'Bash', tool_input: { command } }).stdout, '', command);
   }
 });
