@@ -1,0 +1,5 @@
+{
+  "plugins/forge/scripts/lib/facts.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  }
+}

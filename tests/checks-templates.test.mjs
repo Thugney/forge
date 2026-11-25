@@ -53,6 +53,17 @@ const finding = (filename, code) => ({ filename, code, message: `${code} found`,
 const findings = (dir, list) => write(dir, 'findings.json', JSON.stringify(list));
 const many = (n, file, code) => Array.from({ length: n }, () => finding(file, code));
 
+test('lint ceiling: Oxlint runs type-aware unless .oxlintrc.json says "typeAware": false', () => {
+  const dir = project();
+  fakeOxlint(dir);
+  // A fake Oxlint that fails loudly when it is asked for --type-aware.
+  write(dir, 'node_modules/oxlint/bin/oxlint', "if (process.argv.includes('--type-aware')) { process.stderr.write('type-aware'); process.exit(3); } process.stdout.write(JSON.stringify({ number_of_files: 1, diagnostics: [] }));");
+  assert.equal(run(dir, 'lint-ratchet.mjs', '--update').status, 2, 'default {} config: type-aware is passed');
+  write(dir, '.oxlintrc.json', '{ "options": { "typeAware": false } }');
+  const plain = run(dir, 'lint-ratchet.mjs', '--update');
+  assert.equal(plain.status, 0, plain.stderr);
+});
+
 test('lint ceiling: first run writes it, new findings fail, fixed ones lower it, never raised', () => {
   const dir = project();
   fakeOxlint(dir);
@@ -313,11 +324,44 @@ test('the CI template runs on pull requests and by hand, not on every push, and 
   assert.match(on, /pull_request:/);
   assert.match(on, /workflow_dispatch:/);
   assert.doesNotMatch(on, /push:/);
-  for (const step of ['cancel-in-progress: true', 'fetch-depth: 0', 'npm run lint', 'npm run check:size', 'docs.github.com/en/billing']) assert.ok(ci.includes(step), step);
+  for (const step of ['cancel-in-progress: true', 'fetch-depth: 0', 'docs.github.com/en/billing']) assert.ok(ci.includes(step), step);
+});
+
+test('the CI template runs the ceiling scripts from the base branch, directly, so a pull request cannot weaken them', () => {
+  const ci = fs.readFileSync(path.join(T, 'ci-node.yml'), 'utf8');
+  const restore = ci.indexOf('Use the ceiling scripts from the base branch');
+  assert.ok(restore > 0 && restore < ci.indexOf('node scripts/lint-ratchet.mjs'), 'restored before the linter runs');
+  for (const f of ['ratchet-common.mjs', 'lint-ratchet.mjs', 'size-ratchet.mjs']) assert.ok(ci.includes(f), f);
+  assert.match(ci, /git show "origin\/\$BASE_REF:\.\/scripts\/\$f" > "scripts\/\$f"/);
+  assert.match(ci, /BASE_REF: \$\{\{ github\.base_ref \}\}/, 'the base ref goes through env, never straight into the script');
+  // Called directly: a changed "lint" or "check:size" in package.json cannot replace them.
+  assert.ok(ci.includes('run: node scripts/lint-ratchet.mjs') && ci.includes('run: node scripts/size-ratchet.mjs'));
+  assert.doesNotMatch(ci, /npm run (lint|check:size)\b/);
+  // The ceilings run before any of the pull request's own scripts (type check, tests), right after the restore.
+  const at = (s) => ci.indexOf(s);
+  assert.ok(at('node scripts/size-ratchet.mjs') < at('npm run typecheck') && at('npm run typecheck') < at('run: npm test'), 'ceilings before type check and tests');
+});
+
+test('the checks-changed template runs from the base branch, never runs pull request code, and lists every guarded path', () => {
+  const wf = fs.readFileSync(path.join(T, 'checks-changed.yml'), 'utf8');
+  const on = wf.slice(wf.indexOf('\non:'), wf.indexOf('\npermissions:'));
+  assert.match(on, /pull_request_target:/);
+  assert.doesNotMatch(on, /(^|\s)pull_request:/);
+  assert.doesNotMatch(wf, /actions\/checkout|npm |node |run: \.\//, 'nothing from the pull request is checked out or run');
+  assert.match(wf, /\npermissions:\n {2}pull-requests: read\n\n/, 'read-only token');
+  assert.doesNotMatch(wf, /\$\{\{ github\.event\.pull_request\.(title|body|head)/, 'no pull request text in the script');
+  const guarded = new RegExp(/guarded='([^']+)'/.exec(wf)[1]);
+  for (const f of ['scripts/lint-ratchet.mjs', 'scripts/size-ratchet.mjs', 'scripts/ratchet-common.mjs', 'scripts/install-hooks.mjs', 'scripts/hooks/pre-push',
+    '.github/workflows/checks.yml', 'checks/lint-baseline.json', 'package.json', 'package-lock.json', '.oxlintrc.json', 'eslint.config.mjs', '.eslintrc.json',
+    'tsconfig.json', 'tsconfig.build.json', 'web/package.json', 'web/scripts/lint-ratchet.mjs', '.npmrc', '.github/actions/setup/action.yml']) assert.ok(guarded.test(f), f);
+  assert.match(wf, /--jq '\.\[\] \| \.filename, \(\.previous_filename \/\/ empty\)'/, 'a renamed file counts by its old name too');
+  for (const f of ['src/app.ts', 'README.md', 'scripts/seed.mjs', 'docs/checks.md']) assert.ok(!guarded.test(f), f);
+  assert.match(wf, /sed 's#\[\^A-Za-z0-9\._\/@\+-\]#\?#g'/, 'file names are cleaned before they are printed as workflow commands');
+  for (const m of wf.matchAll(/uses:\s*([^\s#]+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1]);
 });
 
 test('the Oxlint template is type-aware and carries the Forge rules', () => {
-  const cfg = JSON.parse(fs.readFileSync(path.join(T, '.oxlintrc.json'), 'utf8'));
+  const cfg = JSON.parse(fs.readFileSync(path.join(T, 'oxlintrc.json'), 'utf8'));
   assert.equal(cfg.options.typeAware, true);
   for (const rule of ['typescript/no-explicit-any', 'typescript/no-floating-promises', 'typescript/no-misused-promises', 'typescript/no-unsafe-assignment', 'typescript/ban-ts-comment', 'eqeqeq']) {
     assert.ok(cfg.rules[rule], rule);
@@ -328,4 +372,22 @@ test('the Oxlint template is type-aware and carries the Forge rules', () => {
     assert.ok(cfg.ignorePatterns.includes(`scripts/${f}`), `oxlint ignores ${f}`);
     assert.ok(eslint.includes(`'scripts/${f}'`), `eslint ignores ${f}`);
   }
+});
+
+// ---------- Forge runs its own checks ----------
+
+test('Forge runs its own checks: same ceiling scripts as the template, check script, ceilings and CI', () => {
+  const repoRoot = path.resolve(T, '..', '..', '..', '..');
+  for (const f of ['ratchet-common.mjs', 'lint-ratchet.mjs', 'size-ratchet.mjs']) {
+    assert.equal(fs.readFileSync(path.join(repoRoot, 'scripts', f), 'utf8'), fs.readFileSync(path.join(T, f), 'utf8'), `scripts/${f} matches the template`);
+  }
+  const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+  assert.equal(pkg.scripts.lint, 'node scripts/lint-ratchet.mjs');
+  assert.equal(pkg.scripts['check:size'], 'node scripts/size-ratchet.mjs');
+  assert.match(pkg.scripts.check, /npm run lint && npm run check:size/);
+  assert.match(pkg.devDependencies.oxlint, /^\d+\.\d+\.\d+$/, 'oxlint pinned to an exact version');
+  for (const f of ['checks/lint-baseline.json', 'checks/size-baseline.json', 'package-lock.json', '.oxlintrc.json']) assert.ok(fs.existsSync(path.join(repoRoot, f)), f);
+  const ci = fs.readFileSync(path.join(repoRoot, '.github/workflows/ci.yml'), 'utf8');
+  for (const step of ['npm ci', 'fetch-depth: 0', 'Use the ceiling scripts from the base branch', 'run: node scripts/lint-ratchet.mjs', 'run: node scripts/size-ratchet.mjs', 'npm test']) assert.ok(ci.includes(step), step);
+  assert.equal(fs.readFileSync(path.join(repoRoot, '.github/workflows/checks-changed.yml'), 'utf8'), fs.readFileSync(path.join(T, 'checks-changed.yml'), 'utf8'));
 });

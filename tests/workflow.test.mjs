@@ -399,7 +399,8 @@ test('scripts print their report when started through a symlinked folder', (t) =
   const dir = makeRepo({ files: { 'README.md': '# x' } });
   for (const script of ['health.mjs', 'onboard.mjs', 'harden.mjs']) {
     const r = spawnSync(process.execPath, [path.join(link, 'scripts', script), 'check', dir].filter((a) => !(script === 'health.mjs' && a === 'check')), { encoding: 'utf8', cwd: dir });
-    assert.equal(r.status, 0, script);
+    // harden check ends with its state: PARTIAL (exit 3) here, because the fresh repo has no baseline yet.
+    assert.equal(r.status, script === 'harden.mjs' ? 3 : 0, script);
     assert.ok(r.stdout.trim().length > 20, `${script} printed its report`);
   }
 });
@@ -458,7 +459,7 @@ test('the checks templates are strict: no-explicit-any is an error, CI installs 
   assert.match(eslint, /'@typescript-eslint\/no-floating-promises': 'error'/);
   assert.match(eslint, /'ts-ignore': true/);
   const ci = fs.readFileSync(path.join(realPluginRoot, 'templates/checks/ci-node.yml'), 'utf8');
-  for (const step of ['npm ci', 'npm run typecheck', 'npm run lint', 'npm test', 'timeout-minutes: 10']) assert.ok(ci.includes(step), step);
+  for (const step of ['npm ci', 'npm run typecheck', 'node scripts/lint-ratchet.mjs', 'npm test', 'timeout-minutes: 10']) assert.ok(ci.includes(step), step);
   for (const m of ci.matchAll(/uses:\s*([^\s#]+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1]);
 });
 

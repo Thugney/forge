@@ -15,7 +15,7 @@
 //   (ceiling of 10 or more).
 // The last two can be passed only together with --update and --confirm-drop, after checking that the linter works.
 import { spawnSync } from 'node:child_process';
-import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { ceilingsOnMain, readLocal } from './ratchet-common.mjs';
@@ -120,7 +120,19 @@ function runLinter(name) {
   if (name === 'oxlint') {
     const bin = path.join(root, 'node_modules', 'oxlint', 'bin', 'oxlint');
     if (!existsSync(bin)) fail(2, 'Oxlint is not installed here. Run npm ci first.');
-    const r = spawnSync(process.execPath, [bin, '--type-aware', '--report-unused-disable-directives', '-f', 'json'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    // Type-aware unless .oxlintrc.json says "typeAware": false (a plain JavaScript project without oxlint-tsgolint).
+    // Read as JSON first. Oxlint also allows comments in the file; then fall back to the setting as text.
+    let typeAware = true;
+    const cfgFile = path.join(root, '.oxlintrc.json');
+    if (existsSync(cfgFile)) {
+      const text = readFileSync(cfgFile, 'utf8');
+      try {
+        typeAware = JSON.parse(text)?.options?.typeAware !== false;
+      } catch {
+        typeAware = !/"typeAware"\s*:\s*false/.test(text);
+      }
+    }
+    const r = spawnSync(process.execPath, [bin, ...(typeAware ? ['--type-aware'] : []), '--report-unused-disable-directives', '-f', 'json'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     if (r.error) throw r.error;
     // Oxlint: 0 = clean, 1 = findings. Anything else (or a kill signal) means it did not finish.
     if (r.signal || (r.status !== 0 && r.status !== 1)) fail(2, `Oxlint did not finish (exit ${r.status ?? r.signal}), so the result cannot be trusted:

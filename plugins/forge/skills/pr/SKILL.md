@@ -32,6 +32,7 @@ Use the repo's template (`.github/pull_request_template.md`). If there is none, 
 6. **Needs expert review:** yes when it touches payments, login, how personal data is stored, legal content or public-facing AI (agent rules 9 and 15). Add the label if the repo has it and link the expert brief.
 7. **Review findings not fixed**, with the reason.
 8. **For the owner to try:** two or three steps in the product.
+9. **Changes the checks:** only when the pull request touches the checks themselves (the ceiling scripts, `scripts/hooks/`, `.github/workflows/`, the linter or TypeScript settings, `checks/`, `package.json` or `package-lock.json`). List each file, say in plain words whether the change makes a check weaker or stronger and why, and say that the owner's explicit yes is needed before the merge.
 
 Title: short, in the repo's convention. Never put secrets, personal data or real customer data in a pull request.
 

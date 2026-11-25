@@ -8,7 +8,6 @@
 // Exit 0: nothing found. Exit 1: findings (commit stopped). A line that contains
 // "secret-scan:allow" is skipped, for test fixtures and documentation.
 import fs from 'node:fs';
-import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -45,11 +44,31 @@ export const FORBIDDEN_FILES = [
   { id: 'key-file', re: /\.(pem|key|pfx|p12)$/ },
 ];
 
-const PLACEHOLDER = /(\$\{|\$\(|<|%|process\.env|os\.environ|getenv|example|changeme|change-me|placeholder|your[_-]|xxxx|\*\*\*|dummy|sample|redacted|test|fake)/i;
+// A placeholder is judged on the WHOLE value, never on a word inside it: a real key that happens to
+// contain "test" or "example" is still a key. Clear markers (an environment reference, <...>, %NAME%,
+// {{...}}) count wherever they are, because a real secret does not contain them.
+const MARKER = /(\$\{|\$\(|\{\{|process\.env|import\.meta\.env|os\.environ|getenv\(|<[^<>]+>|%[A-Za-z_][A-Za-z0-9_]*%)/;
+const PLACEHOLDER_WORDS = new Set([
+  'your', 'my', 'the', 'a', 'an', 'here', 'goes', 'go', 'value', 'replace', 'with', 'insert', 'put', 'set', 'me', 'this', 'not', 'real', 'todo', 'tbd',
+  'placeholder', 'example', 'sample', 'test', 'testing', 'fake', 'dummy', 'mock', 'demo', 'changeme', 'change', 'redacted', 'secret', 'secrets',
+  'api', 'key', 'keys', 'token', 'tokens', 'password', 'passwd', 'pass', 'pwd', 'client', 'access', 'auth', 'private', 'public', 'app', 'id',
+  'local', 'dev', 'development', 'foo', 'bar', 'baz', 'xxx', 'none', 'null', 'empty', 'default', 'dont', 'use', 'in', 'prod', 'production', 'only', 'please',
+]);
 
 export function isPlaceholder(value) {
-  return PLACEHOLDER.test(value) || /^\$[A-Z_]/.test(value);
+  if (MARKER.test(value) || /^\$[A-Z_]/.test(value)) return true;
+  // Only filler characters: xxxx, ****, ...., ----.
+  if (/^[xX*.\-_#]+$/.test(value)) return true;
+  // Only placeholder words, separators and short numbers: your-api-key-here, CHANGE_ME, test_token_1, yourApiKeyHere.
+  // And at least one word that only a placeholder uses: "Password2024!" or "production2024" are made of
+  // ordinary words too, but they can be real passwords.
+  const words = value.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+|(?<=[a-z])(?=[0-9])|(?<=[0-9])(?=[a-z])/).filter(Boolean);
+  const clear = words.some((w) => CLEAR_WORDS.has(w) || /^x{3,}$/.test(w)) || /change_?me/i.test(value);
+  return clear && words.every((w) => PLACEHOLDER_WORDS.has(w) || /^x{3,}$/.test(w) || /^[0-9]{1,4}$/.test(w));
 }
+
+const CLEAR_WORDS = new Set(['your', 'example', 'sample', 'placeholder', 'changeme', 'replace', 'insert', 'dummy', 'fake', 'test', 'testing',
+  'mock', 'redacted', 'here', 'todo', 'tbd', 'demo']);
 
 /** Returns rule ids that match a line. Never returns the matched value. */
 export function scanLine(line) {

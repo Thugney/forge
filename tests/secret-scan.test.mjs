@@ -95,3 +95,16 @@ test('the scanner is self-contained so it can be copied into .git/hooks', () => 
   const text = fs.readFileSync(path.join(scriptsDir, 'secret-scan.mjs'), 'utf8');
   for (const m of text.matchAll(/from '([^']+)'/g)) assert.match(m[1], /^node:/, m[1]);
 });
+
+test('a placeholder is the whole value, not a word inside a real-looking secret', () => {
+  // Real-looking values that happen to contain placeholder words: still flagged.
+  for (const v of [`${rnd(10)}test${rnd(10)}`, 'contest2026!Pw#Long', `sample${rnd(16)}`, `${rnd(8)}example${rnd(8)}`, `fake${rnd(14)}`, 'Password2024!', 'ProdPassword2025', 'production2024', 'secret_token_2024', 'myAccessToken1234', 'dev-secret-key-1', 'password1234']) {
+    assert.ok(scanLine(`const apiKey = "${v}"`).includes('secret-assignment'), `should flag a value with a word inside (${v.length} chars)`);
+  }
+  assert.ok(scanLine(`DATABASE_URL=postgres://app:${rnd(6)}test${rnd(6)}@db.prod-host.net/app`).includes('password-in-url'));
+  // Whole-value placeholders and clear markers: still allowed.
+  for (const v of ['your-api-key-here', 'CHANGE_ME_PLEASE', 'test_token_1234', 'yourApiKeyHere', 'example-secret-value', 'xxxxxxxxxxxxxx',
+    '<your-api-key>', '%API_KEY_VALUE%', '{{ secrets.API_KEY }}', 'replace-with-real-token', 'dummy-password-123']) {
+    assert.deepEqual(scanLine(`api_key = "${v}"`), [], `should allow placeholder ${v}`);
+  }
+});

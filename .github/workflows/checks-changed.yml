@@ -1,0 +1,56 @@
+# Marks a pull request that changes the checks themselves. From the Forge checks template.
+# Copy to .github/workflows/checks-changed.yml, next to the workflow that runs the checks.
+#
+# Why pull_request_target: GitHub runs this file as it is on the base branch, not the pull request's copy.
+# So a pull request cannot switch this mark off or shorten the list below; a change here takes effect
+# only after it is merged. It is safe because it never checks out or runs code from the pull request:
+# it only asks the GitHub API for the names of the changed files.
+# https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target
+#
+# It warns and does not fail: a red check on every legitimate change would teach the owner to ignore red.
+# The Forge merge skill stops on this mark and asks the owner for an explicit yes.
+# It costs a few seconds of runner time per pull request.
+name: checks-changed
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: checks-changed-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks-changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: List changes to the checks (file names only; nothing from the pull request runs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # The checks, the scripts that guard the ceilings, the git hooks, CI, the linter and TypeScript
+          # settings, and the package files (they pick the linter version and the scripts). Also in a subfolder.
+          guarded='(^|/)(\.github/(workflows|actions)/|checks/|scripts/(lint-ratchet|size-ratchet|ratchet-common|install-hooks)\.mjs$|scripts/hooks/|package(-lock)?\.json$|\.npmrc$|\.oxlintrc\.json$|oxlint\.config\.[cm]?[jt]s$|eslint\.config\.[cm]?[jt]s$|\.eslintrc|tsconfig[^/]*\.json$)'
+          # Old and new name of a renamed file: moving a workflow or a ceiling script away also counts.
+          # (The API lists at most 3,000 files; a pull request that big needs a human look anyway.)
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
+          # File names come from the pull request: keep only plain characters before printing them.
+          grep -E "$guarded" changed.txt | sed 's#[^A-Za-z0-9._/@+-]#?#g' > guarded.txt || true
+          if [ ! -s guarded.txt ]; then
+            echo "This pull request does not change the checks."
+            exit 0
+          fi
+          {
+            echo "### This pull request changes the checks"
+            echo
+            echo "A change here can make the checks weaker. The owner says an explicit yes before it is merged."
+            echo
+            sed 's/^/- `/; s/$/`/' guarded.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          while read -r f; do echo "::warning title=Changes the checks::$f"; done < guarded.txt

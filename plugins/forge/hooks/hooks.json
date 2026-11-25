@@ -1,5 +1,5 @@
 {
-  "description": "Ruting, oppstartssjekk med overlevering, varsel om lang økt, vakt mot å slå av sjekker, og påminnelse om designsystemet ved UI-arbeid. Stille i prosjekter som ikke er meldt inn.",
+  "description": "Ruting, oppstartssjekk med overlevering, varsel om lang økt, vakt mot å slå av sjekker, og påminnelse om designsystemet ved UI-arbeid. Stille i prosjekter som ikke er meldt inn, og vakt som holder gjennomgåeren (reviewer) til å bare lese.",
   "hooks": {
     "SessionStart": [
       {
@@ -31,6 +31,21 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/scripts/session-watch.mjs"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/reviewer-guard.mjs"
             ],
             "timeout": 5
           }
