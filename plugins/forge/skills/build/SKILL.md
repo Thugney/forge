@@ -38,4 +38,4 @@ If the same fix fails twice, stop, write down what was tried, and start a fresh 
 
 ## Several tickets at once
 
-Default is one ticket at a time, in order. Running tickets in parallel (one subagent per ticket, each in its own git worktree, merged into one pull request) is allowed only when the owner asks for it, the tickets do not touch the same files, and every ticket is a two-way door. Each parallel result still goes through `review`.
+Default is one ticket at a time, in order. Running tickets in parallel (one subagent per ticket, each in its own git worktree, merged into one pull request) is allowed only when the owner asks for it, the tickets do not touch the same files, and every ticket is a two-way door. Each parallel result still goes through `review`. A new worktree has the checks from git but not the dependencies: run `npm ci` in it first, and `npm run check` before its result is merged (skill `checks`, part 5).

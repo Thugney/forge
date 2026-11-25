@@ -35,6 +35,7 @@ export function report(f) {
     say(f.ci.runsTests ? 'ok' : 'fix', f.ci.runsTests ? 'CI runs tests.' : 'CI does not seem to run any tests.');
     say(f.ci.secretScan ? 'ok' : 'fix', f.ci.secretScan ? 'CI scans for secrets.' : `CI does not scan for secrets. Add it with /${name}:harden.`);
     if (f.ci.unpinnedActions) say('fix', `${f.ci.unpinnedActions} CI action(s) are not pinned to a full commit SHA (supply-chain risk).`);
+    if (f.ci.onPush) say('info', `CI runs on every push, not only on pull requests. On a private repo each run spends Actions minutes (GitHub Free includes about 2,000 a month); the template from /${name}:checks runs on pull requests and by hand.`);
   }
   say(f.dependencyUpdates ? 'ok' : 'fix', f.dependencyUpdates ? 'Automatic dependency updates are configured.' : 'No Dependabot or Renovate: security fixes in dependencies do not arrive by themselves.');
   if (f.ecosystems.some((e) => !['github-actions', 'docker'].includes(e.eco))) {
@@ -42,8 +43,16 @@ export function report(f) {
   }
   if (f.node) {
     say(f.node.test ? 'ok' : 'fix', f.node.test ? 'package.json has a test script.' : 'package.json has no test script.');
-    say(f.node.lint ? 'ok' : 'fix', f.node.lint ? 'package.json has a lint script.' : `package.json has no lint script (no linter). Set one up with /${name}:checks.`);
+    say(f.node.lint ? 'ok' : 'fix', f.node.lint ? `package.json has a lint script${f.linter ? ` (${f.linter === 'oxlint' ? 'Oxlint' : f.linter === 'eslint' ? 'ESLint' : f.linter})` : ''}.` : `package.json has no lint script (no linter). Set one up with /${name}:checks.`);
     if (f.tsStrict !== null) say(f.node.typecheck ? 'ok' : 'fix', f.node.typecheck ? 'package.json runs the type check.' : 'TypeScript is used, but no script runs the type check (tsc).');
+    say(f.checks.script ? 'ok' : 'fix', f.checks.script ? 'package.json has a check script (type check, linter and file size in one command).' : `No "check" script: there is no single fast command to run before a push. Add it with /${name}:checks.`);
+    if (f.checks.lintBaseline) say('ok', 'Old lint findings have a ceiling that can only go down (checks/lint-baseline.json).');
+    if (f.checks.sizeBaseline) say('ok', 'Big files have a ceiling and cannot grow (checks/size-baseline.json).');
+    else if (f.size.bigFiles) say('fix', `${f.size.bigFiles} big file(s) and no size ceiling (checks/size-baseline.json): they can keep growing. Add it with /${name}:checks.`);
+    if (f.checks.prePush === 'ours') say('ok', 'The check before push is installed, for every worktree of this repo.');
+    else if (f.checks.prePush === 'other') say('info', `A pre-push hook exists that did not come from /${name}:checks. Make sure it runs npm run check.`);
+    else if (f.checks.installer) say('fix', 'The check before push is not installed. Ask the owner to run: npm run hooks:install (agents are not allowed to install git hooks).');
+    else say('fix', `No check before push: broken code can reach GitHub before anything stops it. Set it up with /${name}:checks; the owner installs it.`);
   } else if (f.size.codeFiles >= 10) {
     say(f.lintConfig ? 'ok' : 'fix', f.lintConfig ? 'A linter is configured.' : `No linter configuration found. Set one up with /${name}:checks.`);
   }

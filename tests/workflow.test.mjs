@@ -231,7 +231,7 @@ test('health is clean for a well-kept repo, and sees stale agent rules', () => {
     '.github/pull_request_template.md': '# p',
     '.github/dependabot.yml': 'version: 2',
     '.github/workflows/ci.yml': `steps:\n  - uses: actions/checkout@${'a'.repeat(40)}\n  - run: npm test\n  - run: gitleaks detect\n`,
-    'package.json': '{"scripts":{"test":"node --test","lint":"eslint . --max-warnings 0","typecheck":"tsc --noEmit"}}',
+    'package.json': '{"scripts":{"test":"node --test","lint":"eslint . --max-warnings 0","typecheck":"tsc --noEmit","check":"npm run typecheck && npm run lint"}}',
     'package-lock.json': '{}',
     'tsconfig.json': '{ "compilerOptions": { "strict": true } }',
     '.env.example': 'A=1',
@@ -240,8 +240,10 @@ test('health is clean for a well-kept repo, and sees stale agent rules', () => {
   };
   const dir = makeRepo({ files });
   commitAll(dir);
+  fs.writeFileSync(path.join(dir, '.git', 'hooks', 'pre-push'), '#!/bin/sh\n# forge-pre-push\nnpm run --silent check\n');
   const r = health.run([dir]);
   assert.doesNotMatch(r.text, /\[fix\]/, r.text);
+  assert.match(r.text, /\[ok\] The check before push is installed/);
   assert.match(r.text, /Agent rules are current \(AGENTS\.md\)/);
 
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), block('1. old rule'));
@@ -694,4 +696,95 @@ test('rule 19, the skills, onboarding, health and the router all carry the feedb
   }
   const c = context(runScript('prompt-router.mjs', { ...setup({ enrolled: true }), input: prompt('read the feedback log') }));
   assert.match(c, /skill `forge:retro`.*feedback-log\.md.*uten eierens ja/);
+});
+
+// ---------- health: linter kind, ceilings, the check before push, CI cost ----------
+
+test('health knows Oxlint, sees the ceilings and the check before push, and names CI that runs on every push', () => {
+  const dir = makeRepo({
+    files: {
+      '.oxlintrc.json': '{}',
+      'package.json': '{"scripts":{"test":"node --test","lint":"node scripts/lint-ratchet.mjs","typecheck":"tsc --noEmit","check":"npm run typecheck && npm run lint"}}',
+      'checks/lint-baseline.json': '{}',
+      'checks/size-baseline.json': '{}',
+      'scripts/install-hooks.mjs': '// installer',
+      '.github/workflows/ci.yml': 'on:\n  push:\n    branches: [main]\n  pull_request:\n',
+    },
+  });
+  const facts = collectFacts(dir);
+  assert.equal(facts.linter, 'oxlint');
+  assert.equal(facts.lintConfig, true);
+  assert.deepEqual(facts.checks, { script: true, lintBaseline: true, sizeBaseline: true, prePush: 'none', installer: true });
+  assert.equal(facts.ci.onPush, true);
+  const text = health.run([dir]).text;
+  assert.match(text, /lint script \(Oxlint\)/);
+  assert.match(text, /\[ok\] Old lint findings have a ceiling/);
+  assert.match(text, /\[fix\] The check before push is not installed\. Ask the owner to run: npm run hooks:install/);
+  assert.match(text, /\[info\] CI runs on every push/);
+
+  fs.writeFileSync(path.join(dir, '.git', 'hooks', 'pre-push'), '#!/bin/sh\necho someone else\n');
+  assert.equal(collectFacts(dir).checks.prePush, 'other');
+  fs.writeFileSync(path.join(dir, '.github', 'workflows', 'ci.yml'), 'on:\n  pull_request:\n  workflow_dispatch:\n');
+  assert.equal(collectFacts(dir).ci.onPush, false);
+});
+
+test('health asks for a size ceiling when big files exist, and for a check script', () => {
+  const big = Array.from({ length: 520 }, (_, i) => `export const x${i} = ${i};`).join('\n');
+  const dir = makeRepo({ files: { 'package.json': '{"scripts":{"test":"node --test"}}', 'src/big.ts': big } });
+  const text = health.run([dir]).text;
+  assert.match(text, /\[fix\] 1 big file\(s\) and no size ceiling/);
+  assert.match(text, /\[fix\] No "check" script/);
+  assert.match(text, /\[fix\] No check before push/);
+});
+
+test('CI on push means the trigger, not a Docker step or a release on tags', async () => {
+  const { onPushToBranches } = await import(pathToFileURL(path.join(scriptsDir, 'lib', 'facts.mjs')).href);
+  assert.equal(onPushToBranches('on:\n  push:\n    branches: [main]\n  pull_request:\n'), true);
+  assert.equal(onPushToBranches('on: [push, pull_request]\n'), true);
+  assert.equal(onPushToBranches('on: push\n'), true);
+  assert.equal(onPushToBranches('"on":\n  push:\n'), true);
+  assert.equal(onPushToBranches('on:\n  pull_request:\njobs:\n  b:\n    steps:\n      - uses: docker/build-push-action@x\n        with:\n          push: true\n'), false);
+  assert.equal(onPushToBranches('on:\n  push:\n    tags: ["v*"]\n'), false);
+  assert.equal(onPushToBranches('on:\n  pull_request:\n  workflow_dispatch:\n'), false);
+  assert.equal(onPushToBranches('# on: push\non:\n  pull_request:\n'), false);
+});
+
+test('health reads the hook from core.hooksPath when the repo sets one', () => {
+  const dir = makeRepo({ files: { '.husky/pre-push': '#!/bin/sh\n# forge-pre-push\n' } });
+  spawnSync('git', ['config', 'core.hooksPath', '.husky'], { cwd: dir });
+  assert.equal(collectFacts(dir).checks.prePush, 'ours');
+});
+
+test('check-guard flags a hand-edited lint or size ceiling and a redirected hooks folder', () => {
+  const cases = [
+    [edit('checks/lint-baseline.json', '"eslint(eqeqeq)": 19', '"eslint(eqeqeq)": 9'), /hand edit of a lint or size ceiling/],
+    [{ tool_name: 'Write', tool_input: { file_path: 'C:\\repo\\checks\\size-baseline.json', content: '{ "src/big.ts": 900 }' } }, /hand edit of a lint or size ceiling/],
+    [{ tool_name: 'Bash', tool_input: { command: 'git config core.hooksPath /dev/null' } }, /owner's to install/],
+  ];
+  for (const [input, re] of cases) assert.match(context(guard(input)) || '', re, JSON.stringify(input.tool_input));
+  assert.match(context(guard(edit('checks/lint-baseline.json', '"x": 2', '"x": 1'))) || '', /hand edit/, 'a raise of the same length is flagged too');
+  assert.equal(guard(edit('docs/checks.md', 'size-baseline.json: 900')).stdout, '');
+});
+
+test('check-guard flags edits of the ratchet scripts, linter rules switched off, ignored files and --confirm-drop', () => {
+  const cases = [
+    [edit('scripts/size-ratchet.mjs', 'const LIMIT = 900;', 'const LIMIT = 500;'), /script that guards the lint or size ceiling/],
+    [edit('web/scripts/ratchet-common.mjs', '// x'), /script that guards/],
+    [edit('.oxlintrc.json', '"typescript/no-explicit-any": "off"', '"typescript/no-explicit-any": "error"'), /linter rule switched off/],
+    [edit('.oxlintrc.json', '"ignorePatterns": ["src/**"]'), /linter rule switched off/],
+    [edit('eslint.config.mjs', "{ ignores: ['src/'] },"), /linter rule switched off/],
+    [{ tool_name: 'Bash', tool_input: { command: 'npm run lint:update -- --confirm-drop' } }, /planted mistake/],
+  ];
+  for (const [input, re] of cases) assert.match(context(guard(input)) || '', re, JSON.stringify(input.tool_input));
+  assert.equal(guard(edit('.oxlintrc.json', '"eqeqeq": "error"')).stdout, '', 'turning a rule on is fine');
+  assert.equal(guard(edit('src/ratchet.ts', 'const LIMIT = 900;')).stdout, '');
+});
+
+test('check-guard flags git config writes to the hooks folder, not reads or mentions', () => {
+  for (const command of ['git config core.hooksPath /dev/null', 'git config --local core.hooksPath x', 'git -c user.name=a -c core.hooksPath= push', 'git -c "core.hooksPath=/x" push', 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git push']) {
+    assert.match(context(guard({ tool_name: 'Bash', tool_input: { command } })) || '', /owner's to install/, command);
+  }
+  for (const command of ['git config --get core.hooksPath', 'git config get core.hooksPath', 'git commit -m "docs: core.hooksPath note"', 'echo core.hooksPath']) {
+    assert.equal(guard({ tool_name: 'Bash', tool_input: { command } }).stdout, '', command);
+  }
 });
