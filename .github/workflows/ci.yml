@@ -20,7 +20,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Full history with the base branch, so the ceilings on main apply here too (Forge's own checks template).
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: npm test
+          cache: npm
+      - name: Install exactly what the lockfile says
+        run: npm ci
+      # Same as the template: a pull request cannot weaken the ceiling scripts and still pass.
+      - name: Use the ceiling scripts from the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          for f in ratchet-common.mjs lint-ratchet.mjs size-ratchet.mjs; do
+            if git cat-file -e "origin/$BASE_REF:./scripts/$f" 2>/dev/null; then
+              git show "origin/$BASE_REF:./scripts/$f" > "scripts/$f"
+              echo "scripts/$f: the copy on $BASE_REF runs."
+            else
+              echo "::warning title=New ceiling script::scripts/$f is not on $BASE_REF yet, so this pull request's own copy runs."
+            fi
+          done
+      - name: Linter (ceiling in checks/lint-baseline.json, new findings fail)
+        run: node scripts/lint-ratchet.mjs
+      - name: Big files do not grow (checks/size-baseline.json)
+        run: node scripts/size-ratchet.mjs
+      - name: Tests
+        run: npm test

@@ -50,13 +50,14 @@ You can type the command, or just say what you want in your own words (Norwegian
 
 ## What is enforced by a tool, and what is only a rule
 
-"The agent should write clean, secure, fast code" is worth nothing as a sentence. This is what actually stops a mistake:
+"The agent should write clean, secure, fast code" is worth nothing as a sentence. This is what actually stops a mistake. Forge is one layer: never rely on it as your only security control. The secret scan in CI, GitHub's own settings, your yes before a merge and a paid expert before real customer data or money still count.
 
 | What | Enforced by | When |
 | --- | --- | --- |
 | No `any`, no `@ts-ignore` | TypeScript `strict` + ESLint `no-explicit-any` and `ban-ts-comment` as errors (template) | Guard hook at the edit; CI on the pull request |
 | Linter, warnings fail | ESLint with type information, `--max-warnings 0`; on TypeScript 7 and newer, Oxlint in type-aware mode with the same rules (templates) | Before push, CI |
 | Old problems only go down | Ceiling files for lint findings and for files over 500 lines (`checks/lint-baseline.json`, `checks/size-baseline.json`). New problems fail; the ceiling on `main` always applies, so editing the file cannot raise it; a linter that breaks or checks nothing stops the check instead of passing it. The guard hook flags a hand edit | Before push, CI |
+| A pull request cannot weaken its own checks | The CI template runs the ceiling scripts from the base branch and calls them directly, not through `package.json`. A second workflow (`checks-changed`), which GitHub runs from the base branch, warns on every pull request that touches the ceiling scripts, hooks, workflows, linter or TypeScript settings or package files, and the merge skill then asks for your explicit yes. **It makes weakening visible; it cannot stop an agent that pushes under your account** | Pull request, merge |
 | Checked before every push | `npm run check` (type check, linter, file size, about 20 seconds) in a pre-push hook. **You install it once per project with `npm run hooks:install`**; agents are not allowed to install git hooks. It covers every worktree. `/forge:health` says when it is missing | Push |
 | Tests run, and are not skipped | CI test step; guard hook flags `.skip` and `.only` | Edit and CI |
 | Fast feedback | 10-minute limit in the CI template; `/forge:checks` finds and fixes slow tests | CI |
@@ -68,6 +69,7 @@ You can type the command, or just say what you want in your own words (Norwegian
 | No secrets in git | Pre-commit scan and CI scan (`harden`) | Commit and CI |
 | Dependencies are known and updated | Lockfile install in CI, Dependabot (`onboard`) | CI, weekly |
 | Red checks cannot be merged | Branch protection on `main`. **You switch this on in GitHub; on a private repo it needs a paid plan.** Without it the merge skill refuses, which is a rule | Merge |
+| The reviewer only reads | A guard hook limits the `reviewer` agent's shell to reading (git diff, log, show, status) and running the checks; the review skill compares `git status` before and after | Review |
 | Security holes, wrong scope, messy structure | The independent `reviewer` agent with a checklist. **A review by a model, not a tool.** Paid experts for the high-stakes steps | Before the pull request |
 | Good questions, plain words, decision records | Rules and skills. **Only a rule.** The hooks remind; they do not force | Every message |
 
@@ -107,6 +109,8 @@ node plugins/forge/scripts/harden.mjs apply --user J:\path\to\your\project
 ```
 
 `--user` also writes the rules to your global `~/.claude/CLAUDE.md` (and `~/.codex/AGENTS.md` if you use Codex), with a dated backup of your settings. **Do not add `--strict`**: it can switch off Remote Control and automatic updates.
+
+The last line says how it went: `HARDENED` (the baseline is in place and was read back), `PARTIAL` (something was left as it was, for example a setting of yours that differs from the baseline and was kept on purpose; each one is listed) or `FAILED` (something could not be applied, for example a settings file that is not valid JSON). Exit code 0, 3 or 1.
 
 **4. Onboard the project.** Open the project in Claude Code and type `/forge:onboard`. Or from the terminal:
 

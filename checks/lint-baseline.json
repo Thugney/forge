@@ -1,0 +1,14 @@
+{
+  "plugins/forge/scripts/lib/facts.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "plugins/forge/scripts/reviewer-guard.mjs": {
+    "eslint(no-control-regex)": 1
+  },
+  "plugins/forge/scripts/secret-scan.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "tests/checks-templates.test.mjs": {
+    "eslint(no-control-regex)": 2
+  }
+}
