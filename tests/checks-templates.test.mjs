@@ -313,7 +313,36 @@ test('the CI template runs on pull requests and by hand, not on every push, and 
   assert.match(on, /pull_request:/);
   assert.match(on, /workflow_dispatch:/);
   assert.doesNotMatch(on, /push:/);
-  for (const step of ['cancel-in-progress: true', 'fetch-depth: 0', 'npm run lint', 'npm run check:size', 'docs.github.com/en/billing']) assert.ok(ci.includes(step), step);
+  for (const step of ['cancel-in-progress: true', 'fetch-depth: 0', 'docs.github.com/en/billing']) assert.ok(ci.includes(step), step);
+});
+
+test('the CI template runs the ceiling scripts from the base branch, directly, so a pull request cannot weaken them', () => {
+  const ci = fs.readFileSync(path.join(T, 'ci-node.yml'), 'utf8');
+  const restore = ci.indexOf('Use the ceiling scripts from the base branch');
+  assert.ok(restore > 0 && restore < ci.indexOf('node scripts/lint-ratchet.mjs'), 'restored before the linter runs');
+  for (const f of ['ratchet-common.mjs', 'lint-ratchet.mjs', 'size-ratchet.mjs']) assert.ok(ci.includes(f), f);
+  assert.match(ci, /git show "origin\/\$BASE_REF:\.\/scripts\/\$f" > "scripts\/\$f"/);
+  assert.match(ci, /BASE_REF: \$\{\{ github\.base_ref \}\}/, 'the base ref goes through env, never straight into the script');
+  // Called directly: a changed "lint" or "check:size" in package.json cannot replace them.
+  assert.ok(ci.includes('run: node scripts/lint-ratchet.mjs') && ci.includes('run: node scripts/size-ratchet.mjs'));
+  assert.doesNotMatch(ci, /npm run (lint|check:size)/);
+});
+
+test('the checks-changed template runs from the base branch, never runs pull request code, and lists every guarded path', () => {
+  const wf = fs.readFileSync(path.join(T, 'checks-changed.yml'), 'utf8');
+  const on = wf.slice(wf.indexOf('\non:'), wf.indexOf('\npermissions:'));
+  assert.match(on, /pull_request_target:/);
+  assert.doesNotMatch(on, /pull_request:/);
+  assert.doesNotMatch(wf, /actions\/checkout|npm |node |run: \.\//, 'nothing from the pull request is checked out or run');
+  assert.match(wf, /\npermissions:\n {2}pull-requests: read\n\n/, 'read-only token');
+  assert.doesNotMatch(wf, /\$\{\{ github\.event\.pull_request\.(title|body|head)/, 'no pull request text in the script');
+  const guarded = new RegExp(/guarded='([^']+)'/.exec(wf)[1]);
+  for (const f of ['scripts/lint-ratchet.mjs', 'scripts/size-ratchet.mjs', 'scripts/ratchet-common.mjs', 'scripts/install-hooks.mjs', 'scripts/hooks/pre-push',
+    '.github/workflows/checks.yml', 'checks/lint-baseline.json', 'package.json', 'package-lock.json', '.oxlintrc.json', 'eslint.config.mjs', '.eslintrc.json',
+    'tsconfig.json', 'tsconfig.build.json', 'web/package.json', 'web/scripts/lint-ratchet.mjs']) assert.ok(guarded.test(f), f);
+  for (const f of ['src/app.ts', 'README.md', 'scripts/seed.mjs', 'docs/checks.md']) assert.ok(!guarded.test(f), f);
+  assert.match(wf, /sed 's#\[\^A-Za-z0-9\._\/@\+-\]#\?#g'/, 'file names are cleaned before they are printed as workflow commands');
+  for (const m of wf.matchAll(/uses:\s*([^\s#]+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1]);
 });
 
 test('the Oxlint template is type-aware and carries the Forge rules', () => {

@@ -40,11 +40,30 @@ jobs:
           cache: npm
       - name: Install exactly what the lockfile says
         run: npm ci
+      # A pull request must not be able to weaken the scripts that guard the ceilings and still pass.
+      # So the copies on the base branch run, and the scripts are called directly, not through the
+      # package.json scripts the pull request could change. A change to them takes effect after the merge.
+      # checks-changed.yml marks every pull request that touches them (or this file, or the linter config).
+      - name: Use the ceiling scripts from the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          for f in ratchet-common.mjs lint-ratchet.mjs size-ratchet.mjs; do
+            if git cat-file -e "origin/$BASE_REF:./scripts/$f" 2>/dev/null; then
+              git show "origin/$BASE_REF:./scripts/$f" > "scripts/$f"
+              echo "scripts/$f: the copy on $BASE_REF runs."
+            else
+              echo "::warning title=New ceiling script::scripts/$f is not on $BASE_REF yet, so this pull request's own copy runs."
+            fi
+          done
+      # The type check and the tests run from the pull request: tests are meant to change with the code.
+      # A change to tsconfig or package.json is marked by checks-changed.yml.
       - name: Type check
         run: npm run typecheck
       - name: Linter (ceiling in checks/lint-baseline.json, new findings fail)
-        run: npm run lint
+        run: node scripts/lint-ratchet.mjs
       - name: Big files do not grow (checks/size-baseline.json)
-        run: npm run check:size
+        run: node scripts/size-ratchet.mjs
       - name: Tests
         run: npm test

@@ -16,6 +16,7 @@ All must be true. If one is not, do not merge it; say which point failed in plai
 - Automatic checks are green on the latest commit, and the branch is up to date with `main`.
 - The body states evidence and merge risk (skill `pr`). No open "must fix" finding.
 - **One-way door:** the owner has said an explicit yes to this pull request after reading the risk and the way back. "Merge everything" does not cover a one-way door; ask again for that one.
+- **Changes the checks:** when the pull request touches the checks themselves (the `checks-changed` mark, or `gh pr diff <n> --name-only` lists a ceiling script, `scripts/hooks/`, `.github/workflows/`, the linter or TypeScript settings, `checks/`, `package.json` or `package-lock.json`), the owner has said an explicit yes to that change, after you told them in plain words what gets weaker or stronger. A green check does not cover it: the CI checks run the base branch's ceiling scripts, so the change itself was never tested by them.
 - **Needs expert review:** the expert has answered, and the answer is linked. Otherwise it waits.
 - You did not just write and review it alone in one session: the independent review happened.
 

@@ -459,7 +459,7 @@ test('the checks templates are strict: no-explicit-any is an error, CI installs 
   assert.match(eslint, /'@typescript-eslint\/no-floating-promises': 'error'/);
   assert.match(eslint, /'ts-ignore': true/);
   const ci = fs.readFileSync(path.join(realPluginRoot, 'templates/checks/ci-node.yml'), 'utf8');
-  for (const step of ['npm ci', 'npm run typecheck', 'npm run lint', 'npm test', 'timeout-minutes: 10']) assert.ok(ci.includes(step), step);
+  for (const step of ['npm ci', 'npm run typecheck', 'node scripts/lint-ratchet.mjs', 'npm test', 'timeout-minutes: 10']) assert.ok(ci.includes(step), step);
   for (const m of ci.matchAll(/uses:\s*([^\s#]+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1]);
 });
 
