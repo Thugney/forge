@@ -22,7 +22,7 @@ const BASH_RULES = [
   [/\s--no-verify\b/, '`--no-verify` skips the commit checks (agent rule 7)'],
   [/\bgit\s+push\b[^|;&]*\s(--force\b(?!-with-lease)|-f\b)/, 'a force-push (agent rule 7)'],
   [/\b(HUSKY|SKIP_[A-Z_]*CHECKS?)=(0|1|true)\b/, 'an environment switch that skips the commit checks'],
-  [/\bcore\.hooksPath\b/, 'changing where git looks for hooks. Git hooks are the owner\'s to install (`npm run hooks:install`); never work around that'],
+  [/\bgit\s+(?:[^|;&\n]*\s)?(?:-c\s+core\.hooksPath=|config\s+(?![^|;&\n]*--(?:get|list)\b)[^|;&\n]*\bcore\.hooksPath\b)/i, 'changing where git looks for hooks. Git hooks are the owner\'s to install (`npm run hooks:install`); never work around that'],
 ];
 
 /** Teksten verktøyet la til: Write (content), Edit (new_string), MultiEdit (edits[].new_string). */

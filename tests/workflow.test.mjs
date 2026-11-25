@@ -753,3 +753,12 @@ test('check-guard flags a hand-edited lint or size ceiling and a redirected hook
   assert.equal(guard(edit('checks/lint-baseline.json', '"x": 1', '"x": 2')).stdout, '', 'same length is not flagged');
   assert.equal(guard(edit('docs/checks.md', 'size-baseline.json: 900')).stdout, '');
 });
+
+test('check-guard flags git config writes to the hooks folder, not reads or mentions', () => {
+  for (const command of ['git config core.hooksPath /dev/null', 'git config --local core.hooksPath x', 'git -c user.name=a -c core.hooksPath= push']) {
+    assert.match(context(guard({ tool_name: 'Bash', tool_input: { command } })) || '', /owner's to install/, command);
+  }
+  for (const command of ['git config --get core.hooksPath', 'git commit -m "docs: core.hooksPath note"', 'echo core.hooksPath']) {
+    assert.equal(guard({ tool_name: 'Bash', tool_input: { command } }).stdout, '', command);
+  }
+});
