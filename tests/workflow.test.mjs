@@ -399,7 +399,8 @@ test('scripts print their report when started through a symlinked folder', (t) =
   const dir = makeRepo({ files: { 'README.md': '# x' } });
   for (const script of ['health.mjs', 'onboard.mjs', 'harden.mjs']) {
     const r = spawnSync(process.execPath, [path.join(link, 'scripts', script), 'check', dir].filter((a) => !(script === 'health.mjs' && a === 'check')), { encoding: 'utf8', cwd: dir });
-    assert.equal(r.status, 0, script);
+    // harden check ends with its state: PARTIAL (exit 3) here, because the fresh repo has no baseline yet.
+    assert.equal(r.status, script === 'harden.mjs' ? 3 : 0, script);
     assert.ok(r.stdout.trim().length > 20, `${script} printed its report`);
   }
 });
