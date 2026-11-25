@@ -11,12 +11,22 @@
 //   reinterpret ($ ` \ { } ( ) ; < > ! * ? [ ] # and a leading ~) is refused outside single quotes;
 // - each command is on a short list, and each option word must be on that command's own list.
 // Adding a command or option is a decision: check that it cannot write a file or start another program.
+//
+// Known limits, which no hook can close (spec 005 T2): git status and git diff refresh .git/index; in a
+// partial clone git may download objects; git settings the user already has (textconv, external diff, LFS,
+// fsmonitor) can start programs; npm writes its own debug log; npm test and node --test run the project's
+// own test code, which is the reviewer's job. The before-and-after git status in skill review is the second line.
 import { readInput, emit, disabled, log } from './lib/io.mjs';
 import { pluginName } from './lib/project.mjs';
 
 const GIT_READ = new Set(['diff', 'log', 'show', 'status', 'blame', 'ls-files', 'rev-parse', 'merge-base']);
 // Exact option words git may get. None of them writes a file, runs a program or reads another config.
-const GIT_OPT = /^(-p|--patch|-s|--stat|--shortstat|--numstat|--name-only|--name-status|--oneline|--graph|--decorate|--no-color|--cached|--staged|--porcelain|--short|--branch|-b|-w|--all|--merges|--no-merges|--first-parent|--reverse|--others|--exclude-standard|--modified|--deleted|--abbrev-ref|--show-toplevel|--verify|--is-ancestor|--check|-z|-\d+|-n\d*|-U\d+|-L\d+(,[-+]?\d+)?|--(unified|format|pretty|since|until|after|before|author|grep|diff-filter|max-count|abbrev|date|word-diff)=.*)$/;
+const GIT_OPT = /^(-p|--patch|-s|--stat|--shortstat|--numstat|--name-only|--name-status|--oneline|--graph|--decorate|--no-color|--cached|--staged|--porcelain|--porcelain=v[12]|--short|--branch|-b|-w|--all|--merges|--no-merges|--first-parent|--reverse|--follow|--word-diff|--others|--exclude-standard|--modified|--deleted|--abbrev-ref|--show-toplevel|--verify|--is-ancestor|--check|-z|-M\d*%?|-S\S*|-\d+|-n\d*|-U\d+|-L\d+(,[-+]?\d+)?|--(unified|format|pretty|since|until|after|before|author|grep|diff-filter|max-count|abbrev|date|word-diff|stat)=.*)$/;
+// Format codes that make git start another program: %G… runs gpg or ssh-keygen to verify signatures, %(describe) runs git describe.
+const GIT_FORMAT_RUNS = /^--(format|pretty)=.*(%G|%\(describe)/;
+// Secret files are not the reviewer's to read (the same names Claude Code's Read deny rules and the secret scan use).
+// .env.example, .env.sample and .env.template only name the variables, so they stay readable.
+const SECRET_PATH = /(^|[/:])(\.env(?!\.(example|sample|template)$)(\.[^/]*)?|id_(rsa|ed25519|ecdsa|dsa)[^/]*|settings\.local\.json|[^/]*\.(pem|key|pfx|p12))$/i;
 // grep (not git grep), cat, head, tail, wc, ls have no option that writes or runs a program; short options only.
 const READ_TOOLS = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'grep']);
 const SHORT_OPT = /^-[A-Za-z0-9]+$/;
@@ -24,7 +34,8 @@ const GREP_OPT = /^(-[A-Za-z0-9]+|--(include|exclude)=.+)$/;
 const NPM_SCRIPT = /^(test(:[\w.-]+)?|check|typecheck|lint|check:size)$/;
 // Script names that usually write: test:update, test:fix, snapshot updates.
 const NPM_WRITES = /update|write|fix|snap/i;
-const TEST_FILE = /(^|\/)(tests?|__tests__|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
+// A test file by its own name (x.test.mjs), not by a folder on the way: tests/../scripts/seed.mjs is not a test.
+const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 
 /** True when the plugin's own reviewer is calling (the plugin-scoped name Claude Code reports). */
 export function isReviewer(input) {
@@ -61,8 +72,9 @@ export function parse(command) {
       if (command[i + 1] === c) i++;
       end();
       cmds.push([]);
-    } else if (c === '~' && word === null) {
-      return { why: 'a ~ at the start of a word is not allowed' };
+    } else if (c === '~' && !/[A-Za-z0-9^]$/.test(word ?? '')) {
+      // HEAD~1 is a ref; ~ anywhere else (start of a word, after = or :) is the home folder.
+      return { why: 'a ~ that is not part of a ref like HEAD~1 is not allowed' };
     } else if (/[A-Za-z0-9_./:=@,+%^~-]/.test(c)) {
       word = (word ?? '') + c;
     } else {
@@ -79,13 +91,19 @@ export function parse(command) {
 function segmentProblem([cmd, ...rest]) {
   // An environment assignment in front (FOO=1 npm test) can change what a check does.
   if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(cmd)) return 'environment assignments in front of a command are not allowed';
+  // Only inside the project: no absolute paths (/c/Users, C:/), no .. folder, no node_modules, no secret files.
+  for (const w of rest) {
+    const path = w.replace(/^--?[\w-]+=/, '');
+    if (/^\/|^[A-Za-z]:/.test(path) || path.split('/').some((p) => p === '..' || p === 'node_modules')) return `the path ${w} is outside the project or in node_modules`;
+    if (SECRET_PATH.test(path)) return `${w} is a secret file`;
+  }
   if (cmd === 'git') {
     const args = rest[0] === '--no-pager' ? rest.slice(1) : rest;
     if (!GIT_READ.has(args[0])) return `git ${args[0] || ''} is not one of the read-only git commands`;
     const dd = args.indexOf('--');
     const opts = (dd === -1 ? args.slice(1) : args.slice(1, dd)).filter((w) => w.startsWith('-'));
-    const bad = opts.find((w) => !GIT_OPT.test(w));
-    return bad ? `the git option ${bad} is not on the reviewer's list` : null;
+    const bad = opts.find((w) => !GIT_OPT.test(w) || GIT_FORMAT_RUNS.test(w));
+    return bad ? `the git option ${bad} is not on the reviewer's list (or its format code starts another program)` : null;
   }
   if (cmd === 'npm') {
     // Exactly the check and nothing after it: npm settings (--prefix, --node-options) and script
@@ -100,7 +118,7 @@ function segmentProblem([cmd, ...rest]) {
     return 'node may only run test files (node --test tests/x.test.mjs), with no other options';
   }
   if (READ_TOOLS.has(cmd)) {
-    const bad = rest.filter((w) => w.startsWith('-')).find((w) => !(cmd === 'grep' ? GREP_OPT : SHORT_OPT).test(w));
+    const bad = rest.filter((w) => w.startsWith('-') && w !== '-' && w !== '--').find((w) => !(cmd === 'grep' ? GREP_OPT : SHORT_OPT).test(w));
     return bad ? `the ${cmd} option ${bad} is not on the reviewer's list` : null;
   }
   return `${cmd} is not on the reviewer's read-only list`;

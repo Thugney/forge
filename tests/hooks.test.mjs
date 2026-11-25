@@ -291,7 +291,8 @@ test('reviewer-guard: the reviewer may read and run the checks', () => {
     'npm test', 'npm run typecheck', 'npm run check', 'npm run check:size', 'npm run test:web', 'node --test "tests/**/*.test.mjs"',
     'git diff --stat && npm test', 'git log -p | grep -n secret | head -20', 'cat package.json', 'grep -rn "TODO" src', 'wc -l src/a.ts',
     'git log --format="%h %s" -n5 HEAD~3..HEAD', 'git diff --name-only origin/main...HEAD -- src', "grep -E 'a|b' src/a.ts", 'node --test tests/a.test.mjs',
-    'git status --porcelain || git rev-parse HEAD']) {
+    'git status --porcelain || git rev-parse HEAD', 'git status --porcelain=v2', 'git diff --word-diff --stat=200', 'git log -S foo --follow -- src/a.ts',
+    'head -n 5 -- src/a.ts', 'git log --format="%h %an %s" HEAD~1', 'cat .env.example']) {
     const r = runScript('reviewer-guard.mjs', { input: bash(cmd, 'forge:reviewer'), pluginRoot: realPluginRoot });
     assert.equal(r.status, 0);
     assert.equal(decision(r), null, `should allow: ${cmd}`);
@@ -314,7 +315,12 @@ test('reviewer-guard: the reviewer may not write, commit, push or run anything e
     "node --test \\--import='data:text/javascript,1' a.test.mjs", 'node --test {--import=x,a.test.js}', 'git log {-Ocalc,-p} x',
     "node --test $'\\x2d-import=x'", 'git diff \\--output=x', 'git diff --out\\put=x', 'git diff --ext\\-diff', 'git diff --outp=x',
     'node --test seed.mjs', 'npm run test:update', 'cat ~/.ssh/id_rsa', 'cat *', 'git log -p "$(touch x)"', 'git show --output=x',
-    'git diff --ext-diff', 'wc --files0-from=x', 'grep -r x src > out.txt', "git log '--output=x'"]) {
+    'git diff --ext-diff', 'wc --files0-from=x', 'grep -r x src > out.txt', "git log '--output=x'",
+    // Found by the third review: non-test scripts through a tests/ folder, format codes that start gpg, secrets and paths outside.
+    'node --test tests/../scripts/writer.mjs', "node --test 'tests/../scripts/*.mjs'", 'node --test /tmp/tests/x.mjs',
+    'node --test node_modules/pkg/test/cli.js', 'node --test tests/fixtures/evil.mjs', "git log --format='%G? %(describe)'", 'git log --pretty=%GS',
+    'cat .env', 'cat config/.env.local', 'grep -r KEY /c/Users', 'cat C:/Users/x/.ssh/id_rsa', 'git show HEAD:.env', 'cat certs/server.pem',
+    'git log a=~/x', 'cat ../other/secret.txt']) {
     const r = runScript('reviewer-guard.mjs', { input: bash(cmd, 'forge:reviewer'), pluginRoot: realPluginRoot });
     assert.equal(r.status, 0);
     const d = decision(r);
