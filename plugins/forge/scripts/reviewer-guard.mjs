@@ -4,58 +4,114 @@
 // sees `agent_type` when it fires inside a subagent, so the rule lives here.
 // Every other agent and the main session are left alone. For the reviewer the guard fails closed:
 // anything it cannot read as an allowed command is denied, and so is an error in this script.
+//
+// It is an allow list all the way down, because a deny list of dangerous options was bypassed twice in review
+// (glued short options, shortened long options, backslash escapes, brace expansion):
+// - the command line is split the way the shell would, and every character the shell could expand or
+//   reinterpret ($ ` \ { } ( ) ; < > ! * ? [ ] # and a leading ~) is refused outside single quotes;
+// - each command is on a short list, and each option word must be on that command's own list.
+// Adding a command or option is a decision: check that it cannot write a file or start another program.
 import { readInput, emit, disabled, log } from './lib/io.mjs';
 import { pluginName } from './lib/project.mjs';
 
-// Kept short on purpose: every entry is a command that cannot write files or start another program
-// with the arguments it gets here. Options that could (git grep -O, --output, npm settings, node flags)
-// are refused below. Adding a command is a decision: check its options for writing and running first.
-const GIT_READ = new Set(['diff', 'log', 'show', 'status', 'blame', 'ls-files', 'rev-parse', 'merge-base', 'grep']);
+const GIT_READ = new Set(['diff', 'log', 'show', 'status', 'blame', 'ls-files', 'rev-parse', 'merge-base']);
+// Exact option words git may get. None of them writes a file, runs a program or reads another config.
+const GIT_OPT = /^(-p|--patch|-s|--stat|--shortstat|--numstat|--name-only|--name-status|--oneline|--graph|--decorate|--no-color|--cached|--staged|--porcelain|--short|--branch|-b|-w|--all|--merges|--no-merges|--first-parent|--reverse|--others|--exclude-standard|--modified|--deleted|--abbrev-ref|--show-toplevel|--verify|--is-ancestor|--check|-z|-\d+|-n\d*|-U\d+|-L\d+(,[-+]?\d+)?|--(unified|format|pretty|since|until|after|before|author|grep|diff-filter|max-count|abbrev|date|word-diff)=.*)$/;
+// grep (not git grep), cat, head, tail, wc, ls have no option that writes or runs a program; short options only.
 const READ_TOOLS = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'grep']);
+const SHORT_OPT = /^-[A-Za-z0-9]+$/;
+const GREP_OPT = /^(-[A-Za-z0-9]+|--(include|exclude)=.+)$/;
 const NPM_SCRIPT = /^(test(:[\w.-]+)?|check|typecheck|lint|check:size)$/;
-// git options that write a file, run a program or read another config: --output, --ext-diff, --textconv,
-// -O / --open-files-in-pager (git grep runs the given program), -c / -C / --git-dir / --work-tree / --exec-path.
-const GIT_BAD = /^(--output|--ext-diff|--textconv|-O|--open-files-in-pager|-c$|-C$|--git-dir|--work-tree|--exec-path|--config-env)/;
+// Script names that usually write: test:update, test:fix, snapshot updates.
+const NPM_WRITES = /update|write|fix|snap/i;
+const TEST_FILE = /(^|\/)(tests?|__tests__|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
-/** True when the reviewer is the one calling: the plugin-scoped name, or the bare name (spec 005 T2.1). */
+/** True when the plugin's own reviewer is calling (the plugin-scoped name Claude Code reports). */
 export function isReviewer(input) {
-  return typeof input.agent_type === 'string' && (input.agent_type === `${pluginName()}:reviewer` || input.agent_type === 'reviewer');
+  return typeof input.agent_type === 'string' && input.agent_type === `${pluginName()}:reviewer`;
 }
 
-/** Why one simple command is not allowed, or null when it is. `words` is the command split on spaces. */
-function segmentProblem(words) {
-  const [cmd, ...rest] = words;
-  if (!cmd) return 'an empty command';
+/**
+ * Splits a command line into simple commands (joined by |, && or ||) of plain words, the way the shell
+ * would. Returns { cmds } or { why } when the line has anything the shell could expand or reinterpret.
+ */
+export function parse(command) {
+  const cmds = [[]];
+  let word = null;
+  let quote = null;
+  const end = () => {
+    if (word !== null) cmds.at(-1).push(word);
+    word = null;
+  };
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      else if (quote === '"' && /[$`\\!]/.test(c)) return { why: '$, `, \\ and ! inside double quotes are not allowed' };
+      else word += c;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      word = word ?? '';
+    } else if (c === ' ' || c === '\t') {
+      end();
+    } else if (c === '|' || c === '&') {
+      if (c === '&' && command[i + 1] !== '&') return { why: 'background jobs (&) are not allowed' };
+      if (command[i + 1] === c) i++;
+      end();
+      cmds.push([]);
+    } else if (c === '~' && word === null) {
+      return { why: 'a ~ at the start of a word is not allowed' };
+    } else if (/[A-Za-z0-9_./:=@,+%^~-]/.test(c)) {
+      word = (word ?? '') + c;
+    } else {
+      return { why: `the character ${JSON.stringify(c)} is not allowed outside quotes (no redirection, variables, escapes, globs, braces, ; or several lines)` };
+    }
+  }
+  if (quote) return { why: 'an unclosed quote' };
+  end();
+  if (cmds.some((c) => c.length === 0)) return { why: 'an empty command' };
+  return { cmds };
+}
+
+/** Why one simple command is not allowed, or null when it is. */
+function segmentProblem([cmd, ...rest]) {
+  // An environment assignment in front (FOO=1 npm test) can change what a check does.
+  if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(cmd)) return 'environment assignments in front of a command are not allowed';
   if (cmd === 'git') {
-    if (rest.some((w) => GIT_BAD.test(w))) return 'git with -O, -c, -C, --output, --ext-diff, --textconv or another git folder can write files or run programs';
-    const sub = rest[0] === '--no-pager' ? rest[1] : rest[0];
-    return GIT_READ.has(sub) ? null : `git ${sub || ''} is not a read-only git command`;
+    const args = rest[0] === '--no-pager' ? rest.slice(1) : rest;
+    if (!GIT_READ.has(args[0])) return `git ${args[0] || ''} is not one of the read-only git commands`;
+    const dd = args.indexOf('--');
+    const opts = (dd === -1 ? args.slice(1) : args.slice(1, dd)).filter((w) => w.startsWith('-'));
+    const bad = opts.find((w) => !GIT_OPT.test(w));
+    return bad ? `the git option ${bad} is not on the reviewer's list` : null;
   }
   if (cmd === 'npm') {
     // Exactly the check and nothing after it: npm settings (--prefix, --node-options) and script
     // arguments (-- --update rewrites a ceiling) change what runs.
     if (rest.length === 1 && (rest[0] === 'test' || rest[0] === 't')) return null;
-    if (rest.length === 2 && rest[0] === 'run' && NPM_SCRIPT.test(rest[1])) return null;
+    if (rest.length === 2 && rest[0] === 'run' && NPM_SCRIPT.test(rest[1]) && !NPM_WRITES.test(rest[1])) return null;
     return 'npm may only run a check as it is: npm test, or npm run check|typecheck|lint|check:size|test*, with nothing after it';
   }
   if (cmd === 'node') {
-    // Only test files or globs after --test: flags like --import or --test-reporter-destination run code or write files.
-    return rest[0] === '--test' && rest.slice(1).every((w) => !w.startsWith('-')) ? null : 'node may only run the tests (node --test with test files, no other options)';
+    // Only test files after --test: any other file would run as a script, and flags can load code or write files.
+    if (rest[0] === '--test' && rest.slice(1).every((w) => /^[\w./*-]+$/.test(w) && !w.startsWith('-') && TEST_FILE.test(w))) return null;
+    return 'node may only run test files (node --test tests/x.test.mjs), with no other options';
   }
-  return READ_TOOLS.has(cmd) ? null : `${cmd} is not on the reviewer's read-only list`;
+  if (READ_TOOLS.has(cmd)) {
+    const bad = rest.filter((w) => w.startsWith('-')).find((w) => !(cmd === 'grep' ? GREP_OPT : SHORT_OPT).test(w));
+    return bad ? `the ${cmd} option ${bad} is not on the reviewer's list` : null;
+  }
+  return `${cmd} is not on the reviewer's read-only list`;
 }
 
 /** Why the reviewer may not run this command line, or null when it may. */
 export function problem(command) {
   if (typeof command !== 'string' || !command.trim()) return 'no command';
-  // Redirection, command substitution, background jobs and several lines can write or hide what runs.
-  if (/[`<>\n\r]|\$\(|(^|[^&])&($|[^&])/.test(command)) return 'redirection (> <), command substitution, background jobs (&) and several lines are not allowed';
-  for (const part of command.split(/&&|\|\||;|\|/)) {
-    // Spaces inside quotes stay in one word (a private-use character stands in for them while splitting).
-    const words = part.trim().replace(/(["'])(.*?)\1/g, (_, q, s) => s.replace(/\s/g, '')).split(/\s+/).filter(Boolean)
-      .map((w) => w.replace(//g, ' '));
-    // An environment assignment in front (FOO=1 npm test) can change what a check does.
-    if (words[0] && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) return 'environment assignments in front of a command are not allowed';
+  const parsed = parse(command);
+  if (parsed.why) return parsed.why;
+  for (const words of parsed.cmds) {
     const why = segmentProblem(words);
     if (why) return why;
   }
@@ -67,7 +123,7 @@ function deny(reason) {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: `[${pluginName()}] The reviewer only reads and runs the project's checks: ${reason}. Allowed: git diff/log/show/status/blame/ls-files/rev-parse/merge-base/grep, npm test, npm run check|typecheck|lint|check:size|test*, node --test <files>, and ls, cat, head, tail, wc, grep; joined with &&, || or |. Report what you could not check instead of working around this.`,
+      permissionDecisionReason: `[${pluginName()}] The reviewer only reads and runs the project's checks: ${reason}. Allowed: git diff/log/show/status/blame/ls-files/rev-parse/merge-base with common read options, npm test, npm run check|typecheck|lint|check:size|test*, node --test <test files>, and ls, cat, head, tail, wc, grep with short options; joined with &&, || or |. Use the Read and Grep tools for the rest. Report what you could not check instead of working around this.`,
     },
   });
 }

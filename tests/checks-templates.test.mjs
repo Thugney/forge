@@ -346,7 +346,7 @@ test('the checks-changed template runs from the base branch, never runs pull req
   const wf = fs.readFileSync(path.join(T, 'checks-changed.yml'), 'utf8');
   const on = wf.slice(wf.indexOf('\non:'), wf.indexOf('\npermissions:'));
   assert.match(on, /pull_request_target:/);
-  assert.doesNotMatch(on, /bpull_request:/);
+  assert.doesNotMatch(on, /(^|\s)pull_request:/);
   assert.doesNotMatch(wf, /actions\/checkout|npm |node |run: \.\//, 'nothing from the pull request is checked out or run');
   assert.match(wf, /\npermissions:\n {2}pull-requests: read\n\n/, 'read-only token');
   assert.doesNotMatch(wf, /\$\{\{ github\.event\.pull_request\.(title|body|head)/, 'no pull request text in the script');

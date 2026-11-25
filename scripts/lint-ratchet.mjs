@@ -121,12 +121,16 @@ function runLinter(name) {
     const bin = path.join(root, 'node_modules', 'oxlint', 'bin', 'oxlint');
     if (!existsSync(bin)) fail(2, 'Oxlint is not installed here. Run npm ci first.');
     // Type-aware unless .oxlintrc.json says "typeAware": false (a plain JavaScript project without oxlint-tsgolint).
-    // Read as JSON, so the word in a comment or another key does not count. Unreadable config: type-aware (Oxlint will complain).
+    // Read as JSON first. Oxlint also allows comments in the file; then fall back to the setting as text.
     let typeAware = true;
-    try {
-      typeAware = JSON.parse(readFileSync(path.join(root, '.oxlintrc.json'), 'utf8'))?.options?.typeAware !== false;
-    } catch {
-      // no .oxlintrc.json (oxlint.config.*) or not plain JSON: keep the default
+    const cfgFile = path.join(root, '.oxlintrc.json');
+    if (existsSync(cfgFile)) {
+      const text = readFileSync(cfgFile, 'utf8');
+      try {
+        typeAware = JSON.parse(text)?.options?.typeAware !== false;
+      } catch {
+        typeAware = !/"typeAware"\s*:\s*false/.test(text);
+      }
     }
     const r = spawnSync(process.execPath, [bin, ...(typeAware ? ['--type-aware'] : []), '--report-unused-disable-directives', '-f', 'json'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     if (r.error) throw r.error;

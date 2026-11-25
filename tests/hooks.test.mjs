@@ -289,7 +289,9 @@ const decision = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : nu
 test('reviewer-guard: the reviewer may read and run the checks', () => {
   for (const cmd of ['git diff main...HEAD', 'git --no-pager log --oneline -5', 'git status --porcelain', 'git show HEAD:README.md',
     'npm test', 'npm run typecheck', 'npm run check', 'npm run check:size', 'npm run test:web', 'node --test "tests/**/*.test.mjs"',
-    'git diff --stat && npm test', 'git log -p | grep -n secret | head -20', 'cat package.json', 'git grep -n "TODO" -- src', 'wc -l src/a.ts']) {
+    'git diff --stat && npm test', 'git log -p | grep -n secret | head -20', 'cat package.json', 'grep -rn "TODO" src', 'wc -l src/a.ts',
+    'git log --format="%h %s" -n5 HEAD~3..HEAD', 'git diff --name-only origin/main...HEAD -- src', "grep -E 'a|b' src/a.ts", 'node --test tests/a.test.mjs',
+    'git status --porcelain || git rev-parse HEAD']) {
     const r = runScript('reviewer-guard.mjs', { input: bash(cmd, 'forge:reviewer'), pluginRoot: realPluginRoot });
     assert.equal(r.status, 0);
     assert.equal(decision(r), null, `should allow: ${cmd}`);
@@ -306,7 +308,13 @@ test('reviewer-guard: the reviewer may not write, commit, push or run anything e
     "git grep -O'rm' -l pattern", 'git grep --open-files-in-pager=node -l x', 'git -C ../hidden-repo log', 'git diff --textconv',
     'rg --pre rm x .', 'sort -o src/a.ts /dev/null', 'uniq a.txt src/a.ts', 'node --test --import=data:text/javascript,1',
     'node --test --test-reporter-destination=src/a.ts', 'npm test --node-options=--import=x', 'npm test --prefix=../other',
-    'npm run lint -- --update', 'npm run check:size -- --update', 'npx tsc --noEmit --generateTrace out', 'find src -name "*.ts"']) {
+    'npm run lint -- --update', 'npm run check:size -- --update', 'npx tsc --noEmit --generateTrace out', 'find src -name "*.ts"',
+    // Found by the second review: glued and shortened options, escapes, braces and ANSI-C quotes the shell expands.
+    "git grep -lO'touch PWNED1 #' hello", "git grep -l --open='touch PWNED2 #' hello", "git grep -\\O'touch PWNED3 #' -l hello",
+    "node --test \\--import='data:text/javascript,1' a.test.mjs", 'node --test {--import=x,a.test.js}', 'git log {-Ocalc,-p} x',
+    "node --test $'\\x2d-import=x'", 'git diff \\--output=x', 'git diff --out\\put=x', 'git diff --ext\\-diff', 'git diff --outp=x',
+    'node --test seed.mjs', 'npm run test:update', 'cat ~/.ssh/id_rsa', 'cat *', 'git log -p "$(touch x)"', 'git show --output=x',
+    'git diff --ext-diff', 'wc --files0-from=x', 'grep -r x src > out.txt', "git log '--output=x'"]) {
     const r = runScript('reviewer-guard.mjs', { input: bash(cmd, 'forge:reviewer'), pluginRoot: realPluginRoot });
     assert.equal(r.status, 0);
     const d = decision(r);
@@ -316,13 +324,12 @@ test('reviewer-guard: the reviewer may not write, commit, push or run anything e
 });
 
 test('reviewer-guard: other agents and the main session are never touched, and broken input passes', () => {
-  for (const agent of [undefined, 'forge:builder', 'Explore', 'other-plugin:reviewer']) {
+  // A bare `reviewer` is someone else's agent (a project's own), not this plugin's: left alone.
+  for (const agent of [undefined, 'forge:builder', 'Explore', 'other-plugin:reviewer', 'reviewer']) {
     const r = runScript('reviewer-guard.mjs', { input: bash('git push --force', agent), pluginRoot: realPluginRoot });
     assert.equal(r.status, 0);
     assert.equal(r.stdout, '', `agent ${agent}`);
   }
-  // The bare name counts too (spec 005 T2.1), in case Claude Code reports it without the plugin prefix.
-  assert.equal(decision(runScript('reviewer-guard.mjs', { input: bash('git push', 'reviewer'), pluginRoot: realPluginRoot })).permissionDecision, 'deny');
   assert.equal(runScript('reviewer-guard.mjs', { input: '{not json', pluginRoot: realPluginRoot }).stdout, '');
   const off = runScript('reviewer-guard.mjs', { input: bash('git push', 'forge:reviewer'), pluginRoot: realPluginRoot, env: { FORGE_DISABLE: '1' } });
   assert.equal(off.stdout, '');
