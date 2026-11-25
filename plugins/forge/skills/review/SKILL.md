@@ -10,9 +10,13 @@ The owner does not read code. Trust comes from an independent reviewer, automati
 
 ## 1. Who reviews
 
-Never review in the session that wrote the code: it is biased toward its own work. Start the plugin's `reviewer` subagent (fresh context, high effort). It cannot load skills itself, so put in its prompt: the request or spec, the base branch, the text of sections 2 to 6 below (5b included when the change touches UI), and the path to the checklist, `${CLAUDE_PLUGIN_ROOT}/skills/review/checklists/security.md`, which it reads itself. Give it nothing else: not your own summary of the change, and not your opinion of it. If subagents are not available (for example in Codex), tell the owner to open a new session and ask it to "review the current changes with the Forge review rules".
+Never review in the session that wrote the code: it is biased toward its own work.
 
-If you are the reviewer: you only read. You do not fix.
+**Before you start the reviewer**, record the state of the working tree: `git status --porcelain` and `git rev-parse HEAD`. **After it reports**, run both again. Any difference (a changed, new or deleted file, or a new commit) is a `must fix` finding of its own: tell the owner in plain words what changed, and do not use the review until it is explained. The reviewer's Bash is limited by the plugin's guard hook (`reviewer-guard.mjs`) to reading and running the checks; this before-and-after comparison catches what the guard cannot, for example a check that writes files.
+
+Start the plugin's `reviewer` subagent (fresh context, high effort). It cannot load skills itself, so put in its prompt: the request or spec, the base branch, the text of sections 2 to 6 below (5b included when the change touches UI), and the path to the checklist, `${CLAUDE_PLUGIN_ROOT}/skills/review/checklists/security.md`, which it reads itself. Give it nothing else: not your own summary of the change, and not your opinion of it. If subagents are not available (for example in Codex), tell the owner to open a new session and ask it to "review the current changes with the Forge review rules".
+
+If you are the reviewer: you only read. You do not fix. Your Bash commands are limited to reading (git diff, log, show, status and the like) and running the project's checks; a denied command is something to report as not checked, never to work around.
 
 ## 2. Before the three passes
 

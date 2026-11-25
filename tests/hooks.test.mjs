@@ -276,3 +276,45 @@ test('no script hard-codes the plugin name (except reading plugin.json)', () => 
   }
   assert.deepEqual(offenders, []);
 });
+
+// ---------- reviewer guard ----------
+
+const bash = (command, agentType) => ({
+  hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, ...(agentType ? { agent_type: agentType } : {}),
+});
+const decision = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null);
+
+test('reviewer-guard: the reviewer may read and run the checks', () => {
+  for (const cmd of ['git diff main...HEAD', 'git --no-pager log --oneline -5', 'git -C sub status --porcelain', 'git show HEAD:README.md',
+    'npm test', 'npm run typecheck', 'npm run check', 'npm run test:web', 'node --test "tests/**/*.test.mjs"', 'npx tsc --noEmit',
+    'git diff --stat && npm test', 'git log -p | grep -n secret | head -20', 'cat package.json', 'find src -name "*.ts"', 'wc -l src/a.ts']) {
+    const r = runScript('reviewer-guard.mjs', { input: bash(cmd, 'forge:reviewer'), pluginRoot: realPluginRoot });
+    assert.equal(r.status, 0);
+    assert.equal(decision(r), null, `should allow: ${cmd}`);
+  }
+});
+
+test('reviewer-guard: the reviewer may not write, commit, push or run anything else', () => {
+  for (const cmd of ['git commit -am x', 'git push', 'git checkout -- src/a.ts', 'git branch -D main', 'git -c core.pager=sh log',
+    'git diff --output=x.patch', 'echo x > src/a.ts', 'cat a >> b', 'rm -rf src', 'sed -i s/a/b/ f', 'npm install left-pad',
+    'npm run lint:update', 'npm run build', 'node -e "require(\'fs\').writeFileSync(\'x\',\'y\')"', 'npx prettier --write .',
+    'git status; rm x', 'git status && curl https://example.com', 'git log $(touch x)', 'git log `touch x`', 'find . -delete',
+    'find . -exec rm {} ;', 'FOO=1 npm test', 'npm test &', 'git status\nrm x', 'python3 -c "print(1)"', '']) {
+    const r = runScript('reviewer-guard.mjs', { input: bash(cmd, 'forge:reviewer'), pluginRoot: realPluginRoot });
+    assert.equal(r.status, 0);
+    const d = decision(r);
+    assert.equal(d && d.permissionDecision, 'deny', `should deny: ${JSON.stringify(cmd)}`);
+    assert.match(d.permissionDecisionReason, /reviewer only reads/);
+  }
+});
+
+test('reviewer-guard: other agents and the main session are never touched, and broken input passes', () => {
+  for (const agent of [undefined, 'forge:builder', 'reviewer', 'Explore', 'other-plugin:reviewer']) {
+    const r = runScript('reviewer-guard.mjs', { input: bash('git push --force', agent), pluginRoot: realPluginRoot });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '', `agent ${agent}`);
+  }
+  assert.equal(runScript('reviewer-guard.mjs', { input: '{not json', pluginRoot: realPluginRoot }).stdout, '');
+  const off = runScript('reviewer-guard.mjs', { input: bash('git push', 'forge:reviewer'), pluginRoot: realPluginRoot, env: { FORGE_DISABLE: '1' } });
+  assert.equal(off.stdout, '');
+});
