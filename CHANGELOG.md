@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (checks from Eriteach Vert in every project: Oxlint, ceilings, check before push, CI on pull requests)
+## 3.0.0-preview.7 (checks from Eriteach Vert in every project, and skill site)
+
+### Checks from Eriteach Vert in every project: Oxlint, ceilings, check before push, CI on pull requests
 
 - Skill `checks`, linter choice: ESLint with typescript-eslint stays the default. On TypeScript 7 or newer, which typescript-eslint cannot read (it supports `>=4.8.4 <6.1.0`), the agent uses Oxlint in type-aware mode (`oxlint` + `oxlint-tsgolint`) with the new template `templates/checks/.oxlintrc.json`, carrying the same Forge rules. The agent checks current versions in the official docs first.
 - New templates (Node built-ins only, so no extra packages): `lint-ratchet.mjs` (Oxlint or ESLint) and `size-ratchet.mjs` give old lint findings and files over 500 lines a ceiling that can only go down, in `checks/lint-baseline.json` and `checks/size-baseline.json`. The ceiling on `main` always applies too, so editing or deleting the local file cannot raise it. The lint script stops with exit code 2, never "ok", when the linter writes errors or crashes, when every type-based finding vanishes at once, or when the count falls more than 20% in one run (`--update --confirm-drop` for a real clean-up).
@@ -12,7 +14,7 @@
 - After an independent review: the ceiling on `main` now also applies when the project lives in a subfolder of the repo (it was silently skipped there), and the installer and hook support that layout; the installer finds the right git folder from any working folder and writes Unix line endings; the lint script also stops when Oxlint checks no files, ends abnormally, or every finding of a ceiling of 10 or more vanishes; the guard flags every hand edit of a ceiling (also a raise of the same length), edits of the ratchet scripts, linter rules switched off or files ignored, and `--confirm-drop`; health reads only the `on:` trigger, so a Docker `push: true` step or a release on tags is not reported as CI on every push; the skill states the trade-off for pushes straight to `main`.
 - Tested with the real Oxlint 1.95 type-aware binary in a throwaway project (findings counted, a new floating promise fails, about 0.7 seconds). Not tested with the real ESLint binary (fake linter with the same JSON), or with a real push through the hook.
 
-## Unreleased (skill site: the look of what a person sees)
+### Skill site: the look of what a person sees
 
 - New skill `site`: the craft half of UI work, next to skill `ui` (the process). It makes the agent:
   - pick one of eight styles (warm commerce, editorial luxury, bold industrial, product spotlight, marketplace, tech and AI, dark statement, personal brand);
