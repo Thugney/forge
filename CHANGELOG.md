@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased (README describes the checks)
+## 3.0.0-preview.8 (checks that hold, not just instructions)
+
+### From an outside review: a pull request cannot weaken its own checks, the reviewer only reads, harden reports honestly
+
+- CI template: the ceiling scripts run from the base branch and are called directly (`node scripts/…`), not through `package.json`, before the pull request's own scripts. New template `checks-changed.yml` (on `pull_request_target`, so GitHub runs the base branch's copy; it never runs pull request code, only reads the changed file names) warns on every pull request that touches the ceiling scripts, hooks, workflows, linter, TypeScript or package files, renames included. Skills `pr` and `merge` require the owner's explicit yes for such pull requests.
+- The `reviewer` agent only reads: new guard hook `reviewer-guard.mjs` (PreToolUse on Bash) splits the command the way the shell would, refuses every character the shell can expand, and allows per command only known read options; no paths outside the project, no secret files. Other agents are left alone. Skill `review` compares `git status` and `HEAD` before and after a review.
+- `harden` ends with `Result: HARDENED`, `PARTIAL` or `FAILED` (exit 0, 3, 1). Kept conflicts are listed (also in the repo's `.claude/settings.json`), every written file is read back, and an `apply` that checked nothing is FAILED.
+- Secret scan: a placeholder is judged on the whole value and needs a clear placeholder word, so a real key containing "test" or a password like `Password2024!` is flagged.
+- Forge runs its own checks: `npm run check` (Oxlint, lint and size ceilings) and CI with the base-branch scripts. The Oxlint template is now `templates/checks/oxlintrc.json` (copy it to a project as `.oxlintrc.json`); `lint-ratchet.mjs` skips `--type-aware` when the config says `"typeAware": false`.
+- README and skill `harden`: Forge is one layer, never the only security control.
+- Spec: `specs/005-kontroller-som-holder/spec.md`. Three independent reviews; their findings are fixed. Not tested in a real GitHub Actions run, or with `agent_type` from a real subagent. To get the new CI templates in a project: run `/forge:checks`.
+
+### README describes the checks
 
 - README: "Tools that enforce it" and the table of what is enforced now describe Oxlint, the ceilings, `npm run check`, the check before push (`npm run hooks:install`, which only the owner runs) and CI on pull requests only. The `handoff` and `retro` rows say what each one does.
 
