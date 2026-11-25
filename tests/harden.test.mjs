@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { makeRepo, tmp, realPluginRoot } from './helpers.mjs';
 import {
-  run, mergeSettings, settingsRisks, upsertBlock, parseAuthorizedKeys,
+  run, exitCode, mergeSettings, settingsRisks, upsertBlock, parseAuthorizedKeys,
 } from '../plugins/forge/scripts/harden.mjs';
 
 const baseline = (rel) => JSON.parse(fs.readFileSync(path.join(realPluginRoot, 'baseline', rel), 'utf8'));
@@ -175,3 +175,58 @@ test('apply --user also writes the global Codex rules when Codex is installed', 
   run(['apply', '--user', '--home', noCodex], iso());
   assert.ok(!fs.existsSync(path.join(noCodex, '.codex')));
 });
+
+const harden = path.join(realPluginRoot, 'scripts', 'harden.mjs');
+const lastLine = (out) => out.trim().split('\n').at(-1);
+
+test('end state: HARDENED after a clean apply, PARTIAL with every kept conflict listed, FAILED when nothing could be applied', () => {
+  // HARDENED: a fresh repo and home take the whole baseline, and it is read back.
+  const home = tmp('forge-home-');
+  const repo = makeRepo({ files: { 'README.md': 'x\n' } });
+  const ok = run(['apply', '--user', '--home', home, repo], iso());
+  assert.match(lastLine(ok), /^Result: HARDENED: the baseline is in place and was read back/, ok);
+  assert.equal(exitCode(), 0);
+
+  // PARTIAL: the user's conflicting value is kept (on purpose), and it is listed; so is a foreign hook.
+  const home2 = tmp('forge-home-');
+  fs.mkdirSync(path.join(home2, '.claude'));
+  fs.writeFileSync(path.join(home2, '.claude', 'settings.json'), JSON.stringify({ permissions: { disableBypassPermissionsMode: 'mine' } }));
+  const repo2 = makeRepo({ files: { 'README.md': 'x\n' } });
+  fs.writeFileSync(path.join(repo2, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\nexit 0\n');
+  const partial = run(['apply', '--user', '--home', home2, repo2], iso());
+  assert.match(partial, /\[conflict\] permissions\.disableBypassPermissionsMode is "mine".*Kept yours\./);
+  assert.match(partial, /\[left\] A different pre-commit hook exists/);
+  assert.match(lastLine(partial), /^Result: PARTIAL: 2 item\(s\) are not as the baseline wants/);
+  assert.equal(exitCode(), 3);
+  assert.equal(readJson(path.join(home2, '.claude', 'settings.json')).permissions.disableBypassPermissionsMode, 'mine');
+
+  // A conflict in the repo's .claude/settings.json is listed too (it was silent before).
+  const repo3 = makeRepo({ files: { '.claude/settings.json': JSON.stringify({ enableAllProjectMcpServers: true }) } });
+  const out3 = run(['apply', '--no-ci', '--home', tmp('forge-home-'), repo3], iso());
+  assert.match(out3, /\[conflict\] \.claude\/settings\.json: enableAllProjectMcpServers is true .*Kept yours\./);
+  assert.equal(exitCode(), 3);
+
+  // FAILED: settings that are not valid JSON cannot be applied.
+  const home3 = tmp('forge-home-');
+  fs.mkdirSync(path.join(home3, '.claude'));
+  fs.writeFileSync(path.join(home3, '.claude', 'settings.json'), '{ broken');
+  const failed = run(['apply', '--user', '--home', home3], iso());
+  assert.match(failed, /\[fail\] .*not valid JSON/);
+  assert.match(lastLine(failed), /^Result: FAILED:/);
+  assert.equal(exitCode(), 1);
+});
+
+test('end state: the command line exits 3, 0 or 1, and check reports the state without changing anything', () => {
+  const home = tmp('forge-home-');
+  const repo = makeRepo({ files: { 'README.md': 'x\n' } });
+  const cli = (...args) => spawnSync(process.execPath, [harden, ...args, '--home', home], { cwd: tmp('forge-cwd-'), encoding: 'utf8' });
+  const before = cli('check', repo);
+  assert.equal(before.status, 3, before.stdout);
+  assert.match(lastLine(before.stdout), /^Result: PARTIAL/);
+  assert.equal(cli('apply', '--user', repo).status, 0);
+  const after = cli('check', repo);
+  assert.equal(after.status, 0, after.stdout);
+  assert.match(lastLine(after.stdout), /^Result: HARDENED: the baseline is in place\.$/);
+  assert.equal(cli('check', tmp('forge-not-a-repo-')).status, 1);
+});
+

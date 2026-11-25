@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { pluginRoot, pluginName } from './lib/project.mjs';
 import { scanLine, forbiddenFile } from './secret-scan.mjs';
+import { endState } from './lib/harden-state.mjs';
 
 const HOOK_MARKER = 'agent-secret-scan';
 const IGNORE_SAMPLES = ['.env', '.env.local', '.claude/settings.local.json', 'server.pem', 'id_rsa'];
@@ -51,6 +52,14 @@ function readJsonFile(file) {
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+/** After apply: read the file back and check that the baseline is really there. */
+function readBack(file, baseline, label) {
+  const back = readJsonFile(file);
+  if (back.invalid || !back.exists || mergeSettings(back.value || {}, baseline).added.length) {
+    say('fail', `${label} was written, but the baseline is not there when read back.`);
+  }
 }
 
 function stamp() {
@@ -219,11 +228,11 @@ function auditUser(home, strict, apply) {
   const settingsFile = path.join(home, '.claude', 'settings.json');
   const cur = readJsonFile(settingsFile);
   if (cur.invalid) {
-    say('risk', `${settingsFile} is not valid JSON. Fix it by hand first; nothing was changed.`);
+    say('fail', `${settingsFile} is not valid JSON. Fix it by hand first; nothing was changed.`);
   } else {
     const { result, added, conflicts } = mergeSettings(cur.value || {}, userBaseline(strict));
     for (const r of settingsRisks(cur.value, 'settings.json')) say('risk', r);
-    for (const c of conflicts) say('info', c);
+    for (const c of conflicts) say('conflict', c);
     if (!added.length) {
       say('ok', 'settings.json has the baseline.');
     } else if (apply) {
@@ -234,6 +243,7 @@ function auditUser(home, strict, apply) {
       }
       writeJson(settingsFile, result);
       say('done', `settings.json: added ${added.length} setting(s).`);
+      readBack(settingsFile, userBaseline(strict), 'settings.json');
     } else {
       say('fix', `settings.json is missing ${added.length} baseline setting(s):`);
       for (const a of summarize(added)) lines.push(`         ${a}`);
@@ -323,7 +333,7 @@ function auditRepo(repoArg, apply, noCi) {
   const top = git(repoArg, ['rev-parse', '--show-toplevel']);
   if (!top.ok) {
     head(`Repo ${repoArg}`);
-    say('risk', 'Not a git repo. Skipped.');
+    say('fail', 'Not a git repo. Skipped.');
     return;
   }
   const root = path.resolve(top.out.trim());
@@ -349,14 +359,16 @@ function auditRepo(repoArg, apply, noCi) {
   const projFile = path.join(root, '.claude', 'settings.json');
   const proj = readJsonFile(projFile);
   if (proj.invalid) {
-    say('risk', '.claude/settings.json is not valid JSON. Nothing was changed.');
+    say('fail', '.claude/settings.json is not valid JSON. Nothing was changed.');
   } else {
     for (const r of settingsRisks(proj.value, '.claude/settings.json')) say('risk', r);
-    const { result, added } = mergeSettings(proj.value || {}, readBaselineJson('claude/project-settings.json'));
+    const { result, added, conflicts } = mergeSettings(proj.value || {}, readBaselineJson('claude/project-settings.json'));
+    for (const c of conflicts) say('conflict', `.claude/settings.json: ${c}`);
     if (!added.length) say('ok', '.claude/settings.json has the baseline.');
     else if (apply) {
       writeJson(projFile, result);
       say('done', `.claude/settings.json: added ${added.length} rule(s).`);
+      readBack(projFile, readBaselineJson('claude/project-settings.json'), '.claude/settings.json');
     } else say('fix', `.claude/settings.json is missing ${added.length} baseline rule(s) (secret files and force-push).`);
   }
 
@@ -374,13 +386,13 @@ function auditRepo(repoArg, apply, noCi) {
   // pre-commit secret scan
   const hooksPath = git(root, ['config', '--get', 'core.hooksPath']);
   if (hooksPath.ok && hooksPath.out.trim()) {
-    say('info', `This repo uses its own hooks folder (${hooksPath.out.trim()}). Add the secret scan there by hand.`);
+    say('left', `This repo uses its own hooks folder (${hooksPath.out.trim()}). Add the secret scan there by hand.`);
   } else {
     const hooksDir = path.resolve(root, git(root, ['rev-parse', '--git-path', 'hooks']).out.trim());
     const pre = path.join(hooksDir, 'pre-commit');
     const existing = fs.existsSync(pre) ? fs.readFileSync(pre, 'utf8') : null;
     if (existing !== null && !existing.includes(HOOK_MARKER)) {
-      say('info', 'A different pre-commit hook exists. Left it alone; secret scan not installed.');
+      say('left', 'A different pre-commit hook exists. Left it alone; secret scan not installed.');
     } else if (apply && hookIsCurrent(hooksDir)) {
       say('ok', 'pre-commit secret scan is installed and current.');
     } else if (apply) {
@@ -392,7 +404,8 @@ function auditRepo(repoArg, apply, noCi) {
       } catch {
         // Windows: Git for Windows runs hooks without the executable bit
       }
-      say('done', existing ? 'pre-commit secret scan updated.' : 'pre-commit secret scan installed.');
+      if (hookIsCurrent(hooksDir)) say('done', existing ? 'pre-commit secret scan updated.' : 'pre-commit secret scan installed.');
+      else say('fail', 'The pre-commit secret scan was copied but does not match when read back.');
     } else if (existing) say('ok', 'pre-commit secret scan is installed.');
     else say('fix', 'No pre-commit secret scan. Commits with secrets are not stopped on this machine.');
   }
@@ -510,6 +523,7 @@ function auditKeys(text, label) {
 
 export function run(argv, { home = os.homedir(), cwd = process.cwd(), stdin = null } = {}) {
   lines.length = 0;
+  lastCode = 0;
   const args = [...argv];
   const cmd = ['check', 'apply', 'keys'].includes(args[0]) ? args.shift() : 'check';
   const flags = new Set(args.filter((a) => a.startsWith('--')));
@@ -543,8 +557,15 @@ export function run(argv, { home = os.homedir(), cwd = process.cwd(), stdin = nu
   if (!apply && lines.some((l) => l.startsWith('[fix]'))) {
     lines.push('', 'To fix those: node harden.mjs apply --user <repo>. Add --strict for the strict privacy profile.');
   }
+  const end = endState(lines, { apply });
+  lines.push('', end.line);
+  lastCode = end.code;
   return lines.join('\n').trim();
 }
+
+/** Exit code of the last check or apply: 0 HARDENED, 3 PARTIAL, 1 FAILED (see lib/harden-state.mjs). keys always 0. */
+let lastCode = 0;
+export const exitCode = () => lastCode;
 
 /** True when this file was started directly. Real paths, so symlinks, junctions and drive-letter case do not matter. */
 function startedDirectly() {
@@ -559,6 +580,7 @@ function startedDirectly() {
 if (startedDirectly()) {
   try {
     process.stdout.write(`${run(process.argv.slice(2))}\n`);
+    process.exitCode = exitCode();
   } catch (err) {
     process.stderr.write(`harden failed: ${err && err.message ? err.message : err}\n`);
     process.exit(1);
