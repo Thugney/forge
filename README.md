@@ -17,7 +17,7 @@ You decide **what** to build and for whom. The agent decides **how**, writes dow
 | **Standard list** | Default technology for new projects, each row with an official source: [standard-list.md](plugins/forge/skills/senior-engineer/reference/standard-list.md) |
 | **Written standards** | The rules a reviewer checks against, each with a source: [standards.md](plugins/forge/templates/standards.md) |
 | **Independent reviewer** | A separate agent with fresh context that checks scope, standards and security before a pull request |
-| **Tools that enforce it** | Strict TypeScript with no `any`, a linter where warnings fail, fast tests and CI that blocks a red pull request, set up by `/forge:checks` from ready templates. A **guard hook** tells the agent the moment an edit switches a check off (`any`, `@ts-ignore`, `eslint-disable`, a skipped test, `--no-verify`) |
+| **Tools that enforce it** | Strict TypeScript with no `any`, a linter where warnings fail (ESLint, or Oxlint on TypeScript 7 and newer), a **ceiling** on old lint findings and big files that can only go down, one fast `npm run check`, a **check before every push** that you install once, fast tests, and CI on pull requests that blocks a red one. All set up by `/forge:checks` from ready templates. A **guard hook** tells the agent the moment an edit switches a check off (`any`, `@ts-ignore`, `eslint-disable`, a skipped test, `--no-verify`, a hand-raised ceiling, a linter rule turned off) |
 | **Routing hooks** | In enrolled projects, every message is matched to the right skill automatically, so you do not have to remember commands |
 | **Safety baseline** | Safe Claude Code settings, secret scanning before commit and in CI: [baseline/README.md](plugins/forge/baseline/README.md) |
 | **Design craft** | Skill `site` gives UI work a professional look: one of eight styles, real photos, a palette taken from the photos, two or three signature details, and rules for detail pages, flows, forms and dashboards. Your own reference screenshots can sit in `design-references/` (kept out of git) |
@@ -40,8 +40,8 @@ You can type the command, or just say what you want in your own words (Norwegian
 | Independent check | `/forge:review` | Nothing |
 | Pull request with evidence and merge risk | `/forge:pr` | Try it in the product |
 | Merge, in the right order | `/forge:merge` | Say "merge". One-way doors need your explicit yes |
-| The session is long, or you stop for the day | `/forge:handoff` (Forge warns you when the session is long) | Start a new session and say "continue from the handover" |
-| Learn from what happened | `/forge:retro` | Say yes to new rules |
+| The session is long, or you stop for the day: the agent writes `HANDOFF.md` (what was asked, what is done with proof, the next step, open questions), so a fresh session can continue without the old conversation | `/forge:handoff` (Forge warns you when the session is long) | Start a new session and say "continue from the handover" |
+| After a mistake, or the same correction twice: the agent turns the lesson into a written rule and, where possible, an automatic check, so it does not happen again | `/forge:retro` | Say yes to new rules |
 | Once a month: read the feedback log together | `/forge:retro` (say "read the feedback log"; Forge reminds you when notes are 30 days old) | Say yes or no to each proposal |
 | Keep the code healthy | `/forge:health` | Pick which fix to do |
 | Something is broken | `/forge:triage` | Send the answer to the customer |
@@ -55,9 +55,12 @@ You can type the command, or just say what you want in your own words (Norwegian
 | What | Enforced by | When |
 | --- | --- | --- |
 | No `any`, no `@ts-ignore` | TypeScript `strict` + ESLint `no-explicit-any` and `ban-ts-comment` as errors (template) | Guard hook at the edit; CI on the pull request |
-| Linter, warnings fail | ESLint with type information, `--max-warnings 0` (template) | CI |
+| Linter, warnings fail | ESLint with type information, `--max-warnings 0`; on TypeScript 7 and newer, Oxlint in type-aware mode with the same rules (templates) | Before push, CI |
+| Old problems only go down | Ceiling files for lint findings and for files over 500 lines (`checks/lint-baseline.json`, `checks/size-baseline.json`). New problems fail; the ceiling on `main` always applies, so editing the file cannot raise it; a linter that breaks or checks nothing stops the check instead of passing it. The guard hook flags a hand edit | Before push, CI |
+| Checked before every push | `npm run check` (type check, linter, file size, about 20 seconds) in a pre-push hook. **You install it once per project with `npm run hooks:install`**; agents are not allowed to install git hooks. It covers every worktree. `/forge:health` says when it is missing | Push |
 | Tests run, and are not skipped | CI test step; guard hook flags `.skip` and `.only` | Edit and CI |
 | Fast feedback | 10-minute limit in the CI template; `/forge:checks` finds and fixes slow tests | CI |
+| CI does not burn paid minutes | The CI template runs on pull requests and by hand, not on every push to `main`, and cancels older runs. On a private repo GitHub Free includes about 2,000 Linux minutes a month. The price: a push straight to `main` is checked only by the check before push, so the merge skill runs the checks on `main` after each merge. `/forge:health` says when CI runs on every push | Pull request |
 | Nobody skips the commit checks | Claude Code deny rules for `--no-verify` and force-push (`harden`), guard hook | At the command |
 | UI follows the design system and is seen on a screen | Rule 20 in `AGENTS.md` (all tools); a UI hook reminds the agent the first time a session edits a page, component, style or language file (Claude Code); the reviewer's design pass. A reminder plus a review, not a wall: your eyes on the screenshots are the last check | Edit, review |
 | Sessions stay short | Rule 16 in `AGENTS.md` (all tools). In Claude Code: a warning to you after 30 messages, or 3 hours since the session started, and after a compaction, and a new session is told to read `HANDOFF.md` first. A warning, not a wall: only you can start a new session. Forge cannot read how full a session is, so watch your tool's own context display | Each message, session start |
@@ -68,7 +71,7 @@ You can type the command, or just say what you want in your own words (Norwegian
 | Security holes, wrong scope, messy structure | The independent `reviewer` agent with a checklist. **A review by a model, not a tool.** Paid experts for the high-stakes steps | Before the pull request |
 | Good questions, plain words, decision records | Rules and skills. **Only a rule.** The hooks remind; they do not force | Every message |
 
-The checks are installed per project by `/forge:checks`, with your yes, because they add development tools to that project. `health.mjs` shows which ones a project is missing.
+The checks are installed per project by `/forge:checks`, with your yes, because they add development tools to that project. In a project that already has checks, `/forge:checks` adds only what is missing and never overwrites a file. `health.mjs` shows which ones a project is missing. The one step only you can do: run `npm run hooks:install` once in a terminal in each project (and again on a new machine).
 
 ## Install (Windows, about ten minutes)
 
