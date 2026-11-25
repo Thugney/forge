@@ -8,7 +8,6 @@
 // Exit 0: nothing found. Exit 1: findings (commit stopped). A line that contains
 // "secret-scan:allow" is skipped, for test fixtures and documentation.
 import fs from 'node:fs';
-import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -61,9 +60,15 @@ export function isPlaceholder(value) {
   // Only filler characters: xxxx, ****, ...., ----.
   if (/^[xX*.\-_#]+$/.test(value)) return true;
   // Only placeholder words, separators and short numbers: your-api-key-here, CHANGE_ME, test_token_1, yourApiKeyHere.
+  // And at least one word that only a placeholder uses: "Password2024!" or "production2024" are made of
+  // ordinary words too, but they can be real passwords.
   const words = value.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+|(?<=[a-z])(?=[0-9])|(?<=[0-9])(?=[a-z])/).filter(Boolean);
-  return words.length > 0 && words.every((w) => PLACEHOLDER_WORDS.has(w) || /^x{3,}$/.test(w) || /^[0-9]{1,4}$/.test(w));
+  const clear = words.some((w) => CLEAR_WORDS.has(w) || /^x{3,}$/.test(w)) || /change_?me/i.test(value);
+  return clear && words.every((w) => PLACEHOLDER_WORDS.has(w) || /^x{3,}$/.test(w) || /^[0-9]{1,4}$/.test(w));
 }
+
+const CLEAR_WORDS = new Set(['your', 'example', 'sample', 'placeholder', 'changeme', 'replace', 'insert', 'dummy', 'fake', 'test', 'testing',
+  'mock', 'redacted', 'here', 'todo', 'tbd', 'demo']);
 
 /** Returns rule ids that match a line. Never returns the matched value. */
 export function scanLine(line) {

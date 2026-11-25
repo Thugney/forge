@@ -44,6 +44,9 @@ jobs:
       # So the copies on the base branch run, and the scripts are called directly, not through the
       # package.json scripts the pull request could change. A change to them takes effect after the merge.
       # checks-changed.yml marks every pull request that touches them (or this file, or the linter config).
+      # The ceilings run right after the restore, before any of the pull request's own scripts (type check,
+      # tests). Not covered: npm ci above runs install scripts of the pull request's packages first; a change
+      # to package.json or package-lock.json is marked by checks-changed.yml for that reason.
       - name: Use the ceiling scripts from the base branch
         if: github.event_name == 'pull_request'
         env:
@@ -57,13 +60,13 @@ jobs:
               echo "::warning title=New ceiling script::scripts/$f is not on $BASE_REF yet, so this pull request's own copy runs."
             fi
           done
-      # The type check and the tests run from the pull request: tests are meant to change with the code.
-      # A change to tsconfig or package.json is marked by checks-changed.yml.
-      - name: Type check
-        run: npm run typecheck
       - name: Linter (ceiling in checks/lint-baseline.json, new findings fail)
         run: node scripts/lint-ratchet.mjs
       - name: Big files do not grow (checks/size-baseline.json)
         run: node scripts/size-ratchet.mjs
+      # The type check and the tests run from the pull request: tests are meant to change with the code.
+      # A change to tsconfig or package.json is marked by checks-changed.yml.
+      - name: Type check
+        run: npm run typecheck
       - name: Tests
         run: npm test

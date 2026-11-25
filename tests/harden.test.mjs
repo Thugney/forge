@@ -214,6 +214,12 @@ test('end state: HARDENED after a clean apply, PARTIAL with every kept conflict 
   assert.match(failed, /\[fail\] .*not valid JSON/);
   assert.match(lastLine(failed), /^Result: FAILED:/);
   assert.equal(exitCode(), 1);
+
+  // FAILED, never HARDENED, when apply checked nothing at all: not a git repo and no --user.
+  const nothing = run(['apply', '--home', tmp('forge-home-')], iso());
+  assert.match(nothing, /\[fail\] Nothing was checked/);
+  assert.match(lastLine(nothing), /^Result: FAILED:/);
+  assert.equal(exitCode(), 1);
 });
 
 test('end state: the command line exits 3, 0 or 1, and check reports the state without changing anything', () => {

@@ -98,7 +98,7 @@ test('the scanner is self-contained so it can be copied into .git/hooks', () => 
 
 test('a placeholder is the whole value, not a word inside a real-looking secret', () => {
   // Real-looking values that happen to contain placeholder words: still flagged.
-  for (const v of [`${rnd(10)}test${rnd(10)}`, 'contest2026!Pw#Long', `sample${rnd(16)}`, `${rnd(8)}example${rnd(8)}`, `fake${rnd(14)}`]) {
+  for (const v of [`${rnd(10)}test${rnd(10)}`, 'contest2026!Pw#Long', `sample${rnd(16)}`, `${rnd(8)}example${rnd(8)}`, `fake${rnd(14)}`, 'Password2024!', 'ProdPassword2025', 'production2024', 'secret_token_2024', 'myAccessToken1234', 'dev-secret-key-1', 'password1234']) {
     assert.ok(scanLine(`const apiKey = "${v}"`).includes('secret-assignment'), `should flag a value with a word inside (${v.length} chars)`);
   }
   assert.ok(scanLine(`DATABASE_URL=postgres://app:${rnd(6)}test${rnd(6)}@db.prod-host.net/app`).includes('password-in-url'));

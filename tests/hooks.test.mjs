@@ -241,6 +241,8 @@ test('p95 wall time under 300 ms over 20 runs of each hook', () => {
   const cases = {
     'session-start.mjs': { ...s, input: { source: 'startup' } },
     'prompt-router.mjs': { ...s, input: prompt('legg til et skjema der kunden kan endre telefonnummeret sitt') },
+    // Runs on every Bash call of every agent, so it must be fast too.
+    'reviewer-guard.mjs': { ...s, input: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git diff main...HEAD && npm test' }, agent_type: 'forge:reviewer' } },
   };
   const report = [];
   for (const [script, opts] of Object.entries(cases)) {
@@ -285,9 +287,9 @@ const bash = (command, agentType) => ({
 const decision = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null);
 
 test('reviewer-guard: the reviewer may read and run the checks', () => {
-  for (const cmd of ['git diff main...HEAD', 'git --no-pager log --oneline -5', 'git -C sub status --porcelain', 'git show HEAD:README.md',
-    'npm test', 'npm run typecheck', 'npm run check', 'npm run test:web', 'node --test "tests/**/*.test.mjs"', 'npx tsc --noEmit',
-    'git diff --stat && npm test', 'git log -p | grep -n secret | head -20', 'cat package.json', 'find src -name "*.ts"', 'wc -l src/a.ts']) {
+  for (const cmd of ['git diff main...HEAD', 'git --no-pager log --oneline -5', 'git status --porcelain', 'git show HEAD:README.md',
+    'npm test', 'npm run typecheck', 'npm run check', 'npm run check:size', 'npm run test:web', 'node --test "tests/**/*.test.mjs"',
+    'git diff --stat && npm test', 'git log -p | grep -n secret | head -20', 'cat package.json', 'git grep -n "TODO" -- src', 'wc -l src/a.ts']) {
     const r = runScript('reviewer-guard.mjs', { input: bash(cmd, 'forge:reviewer'), pluginRoot: realPluginRoot });
     assert.equal(r.status, 0);
     assert.equal(decision(r), null, `should allow: ${cmd}`);
@@ -299,7 +301,12 @@ test('reviewer-guard: the reviewer may not write, commit, push or run anything e
     'git diff --output=x.patch', 'echo x > src/a.ts', 'cat a >> b', 'rm -rf src', 'sed -i s/a/b/ f', 'npm install left-pad',
     'npm run lint:update', 'npm run build', 'node -e "require(\'fs\').writeFileSync(\'x\',\'y\')"', 'npx prettier --write .',
     'git status; rm x', 'git status && curl https://example.com', 'git log $(touch x)', 'git log `touch x`', 'find . -delete',
-    'find . -exec rm {} ;', 'FOO=1 npm test', 'npm test &', 'git status\nrm x', 'python3 -c "print(1)"', '']) {
+    'find . -exec rm {} ;', 'FOO=1 npm test', 'npm test &', 'git status\nrm x', 'python3 -c "print(1)"', '',
+    // Found by the independent review: read-only commands with options that write files or run programs.
+    "git grep -O'rm' -l pattern", 'git grep --open-files-in-pager=node -l x', 'git -C ../hidden-repo log', 'git diff --textconv',
+    'rg --pre rm x .', 'sort -o src/a.ts /dev/null', 'uniq a.txt src/a.ts', 'node --test --import=data:text/javascript,1',
+    'node --test --test-reporter-destination=src/a.ts', 'npm test --node-options=--import=x', 'npm test --prefix=../other',
+    'npm run lint -- --update', 'npm run check:size -- --update', 'npx tsc --noEmit --generateTrace out', 'find src -name "*.ts"']) {
     const r = runScript('reviewer-guard.mjs', { input: bash(cmd, 'forge:reviewer'), pluginRoot: realPluginRoot });
     assert.equal(r.status, 0);
     const d = decision(r);
@@ -309,11 +316,13 @@ test('reviewer-guard: the reviewer may not write, commit, push or run anything e
 });
 
 test('reviewer-guard: other agents and the main session are never touched, and broken input passes', () => {
-  for (const agent of [undefined, 'forge:builder', 'reviewer', 'Explore', 'other-plugin:reviewer']) {
+  for (const agent of [undefined, 'forge:builder', 'Explore', 'other-plugin:reviewer']) {
     const r = runScript('reviewer-guard.mjs', { input: bash('git push --force', agent), pluginRoot: realPluginRoot });
     assert.equal(r.status, 0);
     assert.equal(r.stdout, '', `agent ${agent}`);
   }
+  // The bare name counts too (spec 005 T2.1), in case Claude Code reports it without the plugin prefix.
+  assert.equal(decision(runScript('reviewer-guard.mjs', { input: bash('git push', 'reviewer'), pluginRoot: realPluginRoot })).permissionDecision, 'deny');
   assert.equal(runScript('reviewer-guard.mjs', { input: '{not json', pluginRoot: realPluginRoot }).stdout, '');
   const off = runScript('reviewer-guard.mjs', { input: bash('git push', 'forge:reviewer'), pluginRoot: realPluginRoot, env: { FORGE_DISABLE: '1' } });
   assert.equal(off.stdout, '');

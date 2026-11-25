@@ -35,7 +35,8 @@ Alt i én gren og én pull request, én commit per billett. Hver billett er lite
 **Hva Claude Codes dokumentasjon tillater** ([sub-agents](https://code.claude.com/docs/en/sub-agents.md), [hooks](https://code.claude.com/docs/en/hooks.md)): `tools` tar bare hele verktøy, ikke mønstre som `Bash(git diff *)`. Hooks i en subagents frontmatter blir ignorert for subagenter fra en plugin. Men en hook i pluginens `hooks.json` får feltet `agent_type` (for oss `forge:reviewer`) når den kjører inne i en subagent.
 
 **Løsning:**
-1. Ny `PreToolUse`-hook `reviewer-guard.mjs` på `Bash`. Når `agent_type` er `forge:reviewer` (eller `reviewer`), slipper den bare gjennom en kort liste: `git diff|log|show|status|blame|ls-files|rev-parse|merge-base|grep`, `npm test`, `npm run check|typecheck|lint|test*`, `node --test`, `ls`, `cat`, `head`, `wc`. Ingen `;`, `&&`, `|` til annet enn lesende kommandoer, `>`, `$(…)` eller backticks. Alt annet blokkeres (exit 2) med en forklaring. For alle andre agenter gjør hooken ingenting.
+1. Ny `PreToolUse`-hook `reviewer-guard.mjs` på `Bash`. Når `agent_type` er `forge:reviewer` (eller `reviewer`), slipper den bare gjennom en kort liste: `git diff|log|show|status|blame|ls-files|rev-parse|merge-base|grep`, `npm test`, `npm run check|typecheck|lint|check:size|test*`, `node --test`, `ls`, `cat`, `head`, `wc`. Ingen `;`, `&&`, `|` til annet enn lesende kommandoer, `>`, `$(…)` eller backticks. Alt annet blokkeres (exit 2) med en forklaring. For alle andre agenter gjør hooken ingenting.
+   *Under byggingen:* `tail` og `grep` er lagt til (bare lesing, nyttig etter `|`). Etter gjennomgangen er valg som skriver eller kjører programmer, sperret også for de lovlige kommandoene: `git grep -O`, `-c`, `-C`, `--output`, `--ext-diff`, `--textconv`; ingenting etter npm-skriptets navn (`-- --update` ville skrevet taket); bare testfiler etter `node --test`. Avslaget gis som `permissionDecision: deny`.
 2. `reviewer.md` sier at Bash er begrenset av hooken og hvorfor.
 3. Skill `review`: kjør `git status --porcelain` (og `git rev-parse HEAD`) før og etter gjennomgangen, og rapporter enhver forskjell til eieren som et funn.
 4. Tester i `tests/hooks.test.mjs`: lov og forbudt for gjennomgåeren, og at andre agenter ikke påvirkes.
@@ -50,7 +51,8 @@ Alt i én gren og én pull request, én commit per billett. Hver billett er lite
 1. Sluttstatus på siste linje: `HARDENED` (grunnmuren er på plass og kontrollert etterpå), `PARTIAL` (noe står igjen; hver konflikt eller hver ting som mangler listes), `FAILED` (kunne ikke skrive eller kontrollere, for eksempel ugyldig JSON).
 2. Exit-koder: 0 HARDENED, 3 PARTIAL, 1 FAILED. `check` får samme status uten å endre noe.
 3. Etter `apply` leses filene på nytt og sjekkes mot grunnmuren (ikke bare «vi skrev»).
-4. Statuslogikken legges i en ny fil `scripts/lib/harden-state.mjs`, så `harden.mjs` (566 linjer) ikke vokser over taket fra T5.
+4. Statuslogikken legges i en ny fil `scripts/lib/harden-state.mjs`, så `harden.mjs` (566 linjer) ikke vokser over taket fra T5. *Under byggingen:* `mergeSettings` og `readJsonFile` er flyttet dit også; `harden.mjs` er nå 550 linjer.
+6. *Etter gjennomgangen:* `apply` som ikke sjekket noe (ikke et git-repo, uten `--user`) gir FAILED, og en privat SSH-nøkkel uten passord gir PARTIAL. `--no-ci` er eierens eget valg og gir ikke PARTIAL.
 5. Skill `harden` forklarer de tre statusene i klarspråk. Tester i `tests/harden.test.mjs` for alle tre.
 
 ### T4. Hemmelighetsskanneren godtar ikke ekte nøkler som inneholder «test» (P2)
@@ -58,7 +60,7 @@ Alt i én gren og én pull request, én commit per billett. Hver billett er lite
 **Hull:** `PLACEHOLDER` i `scripts/secret-scan.mjs` (linje 48) godtar enhver verdi som inneholder `test`, `fake`, `example`, `sample` og lignende hvor som helst, for eksempel `sk_live_…latest…` eller et passord med «contest» i.
 
 **Løsning:**
-1. Plassholder bare når **hele verdien** er en plassholder, eller har et tydelig merke: miljøvariabel (`${…}`, `$(…)`, `$NAVN`, `process.env`, `os.environ`, `getenv`), `<…>`, `%…%`, bare `x`/`*`/`.`, eller verdien består av plassholderord og skilletegn (`your-api-key-here`, `changeme`, `test-token`, `example_secret`, `dummy`, `redacted`).
+1. Plassholder bare når **hele verdien** er en plassholder, eller har et tydelig merke: miljøvariabel (`${…}`, `$(…)`, `$NAVN`, `process.env`, `os.environ`, `getenv`), `<…>`, `%…%`, bare `x`/`*`/`.`, eller verdien består av plassholderord og skilletegn (`your-api-key-here`, `changeme`, `test-token`, `example_secret`, `dummy`, `redacted`). *Etter gjennomgangen:* minst ett av ordene må være et rent plassholderord (your, example, sample, placeholder, changeme, replace, insert, dummy, fake, test, mock, redacted, here, todo, tbd, demo, xxx), så `Password2024!` og `production2024` fortsatt stoppes.
 2. Tester for ekte-lignende nøkler med ordene inni (`aB3…test…9Zq`, `contest2026!Pw`, `sampleRate…`), og for at dagens plassholdere fortsatt godtas.
 
 ### T5. Forge kjører sine egne kontroller (P3)
@@ -85,10 +87,11 @@ Alt i én gren og én pull request, én commit per billett. Hver billett er lite
 - Ingen ny avhengighet i hook-skriptene eller malene (bare Node-innebygd). Oxlint er bare et utviklingsverktøy i Forge selv.
 - Ingen utgivelse: versjonsnummer og release tas etter eierens ja.
 
-## Bevis (fylles ut)
+## Bevis
 
-- `npm test` og `npm run check` i Forge, `claude plugin validate .`.
-- Uavhengig gjennomgang med en fersk `forge:reviewer`.
+- `npm test` i Forge: 137 tester, 136 bestått. Den ene som feiler er tidsmålingen «p95 under 300 ms», som også feiler på uendret main når maskinen er travel (målt to ganger av gjennomgåeren, og av byggeren). Kjørt alene består den (reviewer-guard p95 245 ms).
+- `npm run check`: `Lint ok (oxlint): 1 old finding(s), ceiling 1.` og `File size ok: 2 old big file(s), none has grown.` `claude plugin validate .`: bestått.
+- Uavhengig gjennomgang med en fersk `forge:reviewer`: «rett først», med tre må-rettes (omveier rundt vakten, HARDENED når ingenting ble sjekket, svake passord sluppet gjennom) og seks bør-rettes (navnet `reviewer`, omdøpte filer i `checks-changed`, rekkefølgen i CI-malen, nye funn i lint-taket, lesing etter `apply` for alle filer, for lang liste). Alle er rettet, med tester. Små funn som ikke er rettet: `checks-changed` gir støy i Forge selv fordi `checks/` også treffer malmappene, og Forges egne vakter (`hooks.json`, `*-guard.mjs`) står ikke på listen; vakten slipper gjennom når plugin-navnet ikke kan leses.
 - Ikke testet: malen i en ekte GitHub Actions-kjøring (Actions stopper på betaling, 24.11), og `agent_type` i en ekte subagent-kjøring (testene bruker innsendt JSON).
 
 **Dør:** toveis. **Tillit:** høy for T3–T5, middels for T1 og T2 (bygger på GitHub- og Claude Code-oppførsel vi bare kan teste lokalt).

@@ -121,7 +121,13 @@ function runLinter(name) {
     const bin = path.join(root, 'node_modules', 'oxlint', 'bin', 'oxlint');
     if (!existsSync(bin)) fail(2, 'Oxlint is not installed here. Run npm ci first.');
     // Type-aware unless .oxlintrc.json says "typeAware": false (a plain JavaScript project without oxlint-tsgolint).
-    const typeAware = !/"typeAware"\s*:\s*false/.test(existsSync(path.join(root, '.oxlintrc.json')) ? readFileSync(path.join(root, '.oxlintrc.json'), 'utf8') : '');
+    // Read as JSON, so the word in a comment or another key does not count. Unreadable config: type-aware (Oxlint will complain).
+    let typeAware = true;
+    try {
+      typeAware = JSON.parse(readFileSync(path.join(root, '.oxlintrc.json'), 'utf8'))?.options?.typeAware !== false;
+    } catch {
+      // no .oxlintrc.json (oxlint.config.*) or not plain JSON: keep the default
+    }
     const r = spawnSync(process.execPath, [bin, ...(typeAware ? ['--type-aware'] : []), '--report-unused-disable-directives', '-f', 'json'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     if (r.error) throw r.error;
     // Oxlint: 0 = clean, 1 = findings. Anything else (or a kill signal) means it did not finish.

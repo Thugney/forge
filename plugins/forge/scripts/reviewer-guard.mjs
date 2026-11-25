@@ -7,13 +7,19 @@
 import { readInput, emit, disabled, log } from './lib/io.mjs';
 import { pluginName } from './lib/project.mjs';
 
-const GIT_READ = new Set(['diff', 'log', 'show', 'status', 'blame', 'ls-files', 'rev-parse', 'merge-base', 'grep', 'cat-file', 'shortlog', 'describe', 'rev-list', 'ls-tree']);
-const READ_TOOLS = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'sort', 'uniq', 'pwd', 'diff', 'cd', 'echo', 'find']);
+// Kept short on purpose: every entry is a command that cannot write files or start another program
+// with the arguments it gets here. Options that could (git grep -O, --output, npm settings, node flags)
+// are refused below. Adding a command is a decision: check its options for writing and running first.
+const GIT_READ = new Set(['diff', 'log', 'show', 'status', 'blame', 'ls-files', 'rev-parse', 'merge-base', 'grep']);
+const READ_TOOLS = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'grep']);
 const NPM_SCRIPT = /^(test(:[\w.-]+)?|check|typecheck|lint|check:size)$/;
+// git options that write a file, run a program or read another config: --output, --ext-diff, --textconv,
+// -O / --open-files-in-pager (git grep runs the given program), -c / -C / --git-dir / --work-tree / --exec-path.
+const GIT_BAD = /^(--output|--ext-diff|--textconv|-O|--open-files-in-pager|-c$|-C$|--git-dir|--work-tree|--exec-path|--config-env)/;
 
-/** True when the reviewer is the one calling. The plugin-scoped name, as Claude Code reports it. */
+/** True when the reviewer is the one calling: the plugin-scoped name, or the bare name (spec 005 T2.1). */
 export function isReviewer(input) {
-  return typeof input.agent_type === 'string' && input.agent_type === `${pluginName()}:reviewer`;
+  return typeof input.agent_type === 'string' && (input.agent_type === `${pluginName()}:reviewer` || input.agent_type === 'reviewer');
 }
 
 /** Why one simple command is not allowed, or null when it is. `words` is the command split on spaces. */
@@ -21,25 +27,22 @@ function segmentProblem(words) {
   const [cmd, ...rest] = words;
   if (!cmd) return 'an empty command';
   if (cmd === 'git') {
-    let i = 0;
-    while (rest[i] === '--no-pager' || rest[i] === '-C') i += rest[i] === '-C' ? 2 : 1;
-    const sub = rest[i];
-    if (!GIT_READ.has(sub)) return `git ${sub || ''} is not a read-only git command`.replace('  ', ' ');
-    if (rest.some((w) => /^--(output|ext-diff)\b/.test(w))) return 'git with --output or --ext-diff can write files or run programs';
-    return null;
+    if (rest.some((w) => GIT_BAD.test(w))) return 'git with -O, -c, -C, --output, --ext-diff, --textconv or another git folder can write files or run programs';
+    const sub = rest[0] === '--no-pager' ? rest[1] : rest[0];
+    return GIT_READ.has(sub) ? null : `git ${sub || ''} is not a read-only git command`;
   }
   if (cmd === 'npm') {
-    if (rest[0] === 'test' || rest[0] === 't') return null;
-    if (rest[0] === 'run' && NPM_SCRIPT.test(rest[1] || '')) return null;
-    return `npm ${rest.slice(0, 2).join(' ')} is not one of the checks (test, check, typecheck, lint, check:size)`;
+    // Exactly the check and nothing after it: npm settings (--prefix, --node-options) and script
+    // arguments (-- --update rewrites a ceiling) change what runs.
+    if (rest.length === 1 && (rest[0] === 'test' || rest[0] === 't')) return null;
+    if (rest.length === 2 && rest[0] === 'run' && NPM_SCRIPT.test(rest[1])) return null;
+    return 'npm may only run a check as it is: npm test, or npm run check|typecheck|lint|check:size|test*, with nothing after it';
   }
-  if (cmd === 'node') return rest[0] === '--test' ? null : 'node may only run the tests (node --test)';
-  if (cmd === 'npx') return rest[0] === 'tsc' && rest.includes('--noEmit') ? null : 'npx may only run the type check (npx tsc --noEmit)';
-  if (READ_TOOLS.has(cmd)) {
-    if (cmd === 'find' && rest.some((w) => /^-(delete|exec|execdir|ok|okdir|fprint\w*|fls)$/.test(w))) return 'find with -delete, -exec or -fprint can change files';
-    return null;
+  if (cmd === 'node') {
+    // Only test files or globs after --test: flags like --import or --test-reporter-destination run code or write files.
+    return rest[0] === '--test' && rest.slice(1).every((w) => !w.startsWith('-')) ? null : 'node may only run the tests (node --test with test files, no other options)';
   }
-  return `${cmd} is not on the reviewer's read-only list`;
+  return READ_TOOLS.has(cmd) ? null : `${cmd} is not on the reviewer's read-only list`;
 }
 
 /** Why the reviewer may not run this command line, or null when it may. */
@@ -48,8 +51,9 @@ export function problem(command) {
   // Redirection, command substitution, background jobs and several lines can write or hide what runs.
   if (/[`<>\n\r]|\$\(|(^|[^&])&($|[^&])/.test(command)) return 'redirection (> <), command substitution, background jobs (&) and several lines are not allowed';
   for (const part of command.split(/&&|\|\||;|\|/)) {
-    const words = part.trim().replace(/(["'])(.*?)\1/g, (_, q, s) => s.replace(/\s/g, '\u0000')).split(/\s+/).filter(Boolean)
-      .map((w) => w.replace(/\u0000/g, ' '));
+    // Spaces inside quotes stay in one word (a private-use character stands in for them while splitting).
+    const words = part.trim().replace(/(["'])(.*?)\1/g, (_, q, s) => s.replace(/\s/g, '')).split(/\s+/).filter(Boolean)
+      .map((w) => w.replace(//g, ' '));
     // An environment assignment in front (FOO=1 npm test) can change what a check does.
     if (words[0] && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) return 'environment assignments in front of a command are not allowed';
     const why = segmentProblem(words);
@@ -63,7 +67,7 @@ function deny(reason) {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: `[${pluginName()}] The reviewer only reads and runs the project's checks: ${reason}. Allowed: git diff/log/show/status/blame/ls-files/rev-parse/merge-base/grep, npm test, npm run check|typecheck|lint|test*, node --test, npx tsc --noEmit, and ls, cat, head, tail, wc, grep, rg, find, sort, uniq, diff. Report what you could not check instead of working around this.`,
+      permissionDecisionReason: `[${pluginName()}] The reviewer only reads and runs the project's checks: ${reason}. Allowed: git diff/log/show/status/blame/ls-files/rev-parse/merge-base/grep, npm test, npm run check|typecheck|lint|check:size|test*, node --test <files>, and ls, cat, head, tail, wc, grep; joined with &&, || or |. Report what you could not check instead of working around this.`,
     },
   });
 }

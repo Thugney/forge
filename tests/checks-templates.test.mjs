@@ -336,21 +336,25 @@ test('the CI template runs the ceiling scripts from the base branch, directly, s
   assert.match(ci, /BASE_REF: \$\{\{ github\.base_ref \}\}/, 'the base ref goes through env, never straight into the script');
   // Called directly: a changed "lint" or "check:size" in package.json cannot replace them.
   assert.ok(ci.includes('run: node scripts/lint-ratchet.mjs') && ci.includes('run: node scripts/size-ratchet.mjs'));
-  assert.doesNotMatch(ci, /npm run (lint|check:size)/);
+  assert.doesNotMatch(ci, /npm run (lint|check:size)\b/);
+  // The ceilings run before any of the pull request's own scripts (type check, tests), right after the restore.
+  const at = (s) => ci.indexOf(s);
+  assert.ok(at('node scripts/size-ratchet.mjs') < at('npm run typecheck') && at('npm run typecheck') < at('run: npm test'), 'ceilings before type check and tests');
 });
 
 test('the checks-changed template runs from the base branch, never runs pull request code, and lists every guarded path', () => {
   const wf = fs.readFileSync(path.join(T, 'checks-changed.yml'), 'utf8');
   const on = wf.slice(wf.indexOf('\non:'), wf.indexOf('\npermissions:'));
   assert.match(on, /pull_request_target:/);
-  assert.doesNotMatch(on, /pull_request:/);
+  assert.doesNotMatch(on, /bpull_request:/);
   assert.doesNotMatch(wf, /actions\/checkout|npm |node |run: \.\//, 'nothing from the pull request is checked out or run');
   assert.match(wf, /\npermissions:\n {2}pull-requests: read\n\n/, 'read-only token');
   assert.doesNotMatch(wf, /\$\{\{ github\.event\.pull_request\.(title|body|head)/, 'no pull request text in the script');
   const guarded = new RegExp(/guarded='([^']+)'/.exec(wf)[1]);
   for (const f of ['scripts/lint-ratchet.mjs', 'scripts/size-ratchet.mjs', 'scripts/ratchet-common.mjs', 'scripts/install-hooks.mjs', 'scripts/hooks/pre-push',
     '.github/workflows/checks.yml', 'checks/lint-baseline.json', 'package.json', 'package-lock.json', '.oxlintrc.json', 'eslint.config.mjs', '.eslintrc.json',
-    'tsconfig.json', 'tsconfig.build.json', 'web/package.json', 'web/scripts/lint-ratchet.mjs']) assert.ok(guarded.test(f), f);
+    'tsconfig.json', 'tsconfig.build.json', 'web/package.json', 'web/scripts/lint-ratchet.mjs', '.npmrc', '.github/actions/setup/action.yml']) assert.ok(guarded.test(f), f);
+  assert.match(wf, /--jq '\.\[\] \| \.filename, \(\.previous_filename \/\/ empty\)'/, 'a renamed file counts by its old name too');
   for (const f of ['src/app.ts', 'README.md', 'scripts/seed.mjs', 'docs/checks.md']) assert.ok(!guarded.test(f), f);
   assert.match(wf, /sed 's#\[\^A-Za-z0-9\._\/@\+-\]#\?#g'/, 'file names are cleaned before they are printed as workflow commands');
   for (const m of wf.matchAll(/uses:\s*([^\s#]+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1]);

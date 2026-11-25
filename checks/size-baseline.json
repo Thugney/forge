@@ -1,4 +1,4 @@
 {
-  "plugins/forge/scripts/harden.mjs": 588,
+  "plugins/forge/scripts/harden.mjs": 550,
   "tests/workflow.test.mjs": 791
 }

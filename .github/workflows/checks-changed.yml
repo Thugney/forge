@@ -1,5 +1,5 @@
 # Marks a pull request that changes the checks themselves. From the Forge checks template.
-# Copy to .github/workflows/checks-changed.yml next to checks.yml.
+# Copy to .github/workflows/checks-changed.yml, next to the workflow that runs the checks.
 #
 # Why pull_request_target: GitHub runs this file as it is on the base branch, not the pull request's copy.
 # So a pull request cannot switch this mark off or shorten the list below; a change here takes effect
@@ -36,8 +36,10 @@ jobs:
         run: |
           # The checks, the scripts that guard the ceilings, the git hooks, CI, the linter and TypeScript
           # settings, and the package files (they pick the linter version and the scripts). Also in a subfolder.
-          guarded='(^|/)(\.github/workflows/|checks/|scripts/(lint-ratchet|size-ratchet|ratchet-common|install-hooks)\.mjs$|scripts/hooks/|package(-lock)?\.json$|\.oxlintrc\.json$|oxlint\.config\.[cm]?[jt]s$|eslint\.config\.[cm]?[jt]s$|\.eslintrc|tsconfig[^/]*\.json$)'
-          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' > changed.txt
+          guarded='(^|/)(\.github/(workflows|actions)/|checks/|scripts/(lint-ratchet|size-ratchet|ratchet-common|install-hooks)\.mjs$|scripts/hooks/|package(-lock)?\.json$|\.npmrc$|\.oxlintrc\.json$|oxlint\.config\.[cm]?[jt]s$|eslint\.config\.[cm]?[jt]s$|\.eslintrc|tsconfig[^/]*\.json$)'
+          # Old and new name of a renamed file: moving a workflow or a ceiling script away also counts.
+          # (The API lists at most 3,000 files; a pull request that big needs a human look anyway.)
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
           # File names come from the pull request: keep only plain characters before printing them.
           grep -E "$guarded" changed.txt | sed 's#[^A-Za-z0-9._/@+-]#?#g' > guarded.txt || true
           if [ ! -s guarded.txt ]; then

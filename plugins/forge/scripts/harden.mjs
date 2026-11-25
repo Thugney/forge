@@ -16,7 +16,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { pluginRoot, pluginName } from './lib/project.mjs';
 import { scanLine, forbiddenFile } from './secret-scan.mjs';
-import { endState } from './lib/harden-state.mjs';
+import { endState, readJsonFile, isObj, mergeSettings } from './lib/harden-state.mjs';
+
+export { mergeSettings };
 
 const HOOK_MARKER = 'agent-secret-scan';
 const IGNORE_SAMPLES = ['.env', '.env.local', '.claude/settings.local.json', 'server.pem', 'id_rsa'];
@@ -39,22 +41,14 @@ function readBaselineJson(rel) {
   return JSON.parse(readBaseline(rel));
 }
 
-/** { exists, value, invalid } without throwing. */
-function readJsonFile(file) {
-  if (!fs.existsSync(file)) return { exists: false, value: null, invalid: false };
-  try {
-    return { exists: true, value: JSON.parse(fs.readFileSync(file, 'utf8')), invalid: false };
-  } catch {
-    return { exists: true, value: null, invalid: true };
-  }
-}
-
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-/** After apply: read the file back and check that the baseline is really there. */
+/** After apply: a file that was written must pass the same check as `check` when read back. */
+const checkBack = (ok, label) => ok || say('fail', `${label} was written, but it is not right when read back.`);
+
 function readBack(file, baseline, label) {
   const back = readJsonFile(file);
   if (back.invalid || !back.exists || mergeSettings(back.value || {}, baseline).added.length) {
@@ -71,43 +65,6 @@ function stamp() {
 function git(cwd, args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return { ok: !r.error && r.status === 0, out: r.stdout || '', status: r.status };
-}
-
-const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-
-/**
- * Merges baseline into existing. Arrays are unioned, objects merged, and for
- * plain values the existing value wins (reported as a conflict).
- */
-export function mergeSettings(existing, baseline, prefix = '') {
-  const result = isObj(existing) ? { ...existing } : {};
-  const added = [];
-  const conflicts = [];
-  for (const [k, bv] of Object.entries(baseline)) {
-    const key = prefix ? `${prefix}.${k}` : k;
-    const ev = result[k];
-    if (Array.isArray(bv)) {
-      const cur = Array.isArray(ev) ? [...ev] : [];
-      for (const item of bv) {
-        if (!cur.includes(item)) {
-          cur.push(item);
-          added.push(`${key}: ${item}`);
-        }
-      }
-      result[k] = cur;
-    } else if (isObj(bv)) {
-      const sub = mergeSettings(isObj(ev) ? ev : {}, bv, key);
-      result[k] = sub.result;
-      added.push(...sub.added);
-      conflicts.push(...sub.conflicts);
-    } else if (ev === undefined) {
-      result[k] = bv;
-      if (k !== '$schema') added.push(`${key} = ${JSON.stringify(bv)}`);
-    } else if (ev !== bv) {
-      conflicts.push(`${key} is ${JSON.stringify(ev)} (baseline: ${JSON.stringify(bv)}). Kept yours.`);
-    }
-  }
-  return { result, added, conflicts };
 }
 
 /** Risky values in one settings object. Never includes the rule text of a secret. */
@@ -263,6 +220,7 @@ function auditUser(home, strict, apply) {
       if (next !== md) {
         fs.writeFileSync(mdFile, next);
         say('done', `${label}: agent safety rules added or updated.`);
+        checkBack(hasBlock(fs.readFileSync(mdFile, 'utf8'), name) && upsertBlock(fs.readFileSync(mdFile, 'utf8'), readBaseline('agent-rules.md'), name) === fs.readFileSync(mdFile, 'utf8'), label);
       } else say('ok', `${label} has the current agent safety rules.`);
     } else if (hasBlock(md, name)) {
       if (upsertBlock(md, readBaseline('agent-rules.md'), name) === md) say('ok', `${label} has the current agent rules.`);
@@ -312,7 +270,7 @@ function auditUser(home, strict, apply) {
       const info = sshKeyInfo(full);
       if (!info) continue;
       if (info.encrypted) say('ok', `${f}: private key with a passphrase.`);
-      else say('info', `${f}: private key without a passphrase. Anyone who copies this file can use it. Consider ssh-keygen -p -f "${full}".`);
+      else say('left', `${f}: private key without a passphrase. Anyone who copies this file can use it. Consider ssh-keygen -p -f "${full}".`);
     }
     if (lines.length === mark) lines.length = before;
     const ak = path.join(sshDir, 'authorized_keys');
@@ -381,6 +339,7 @@ function auditRepo(repoArg, apply, noCi) {
     const sep = text === '' || text.endsWith('\n') ? '' : '\n';
     fs.writeFileSync(gi, `${text}${sep}${text ? '\n' : ''}${readBaseline('gitignore.txt')}`);
     say('done', `.gitignore: added the secrets block (was missing ${notIgnored.join(', ')}).`);
+    checkBack(IGNORE_SAMPLES.every((p) => git(root, ['check-ignore', '-q', '--no-index', p]).status === 0), '.gitignore');
   } else say('fix', `.gitignore does not cover: ${notIgnored.join(', ')}.`);
 
   // pre-commit secret scan
@@ -424,6 +383,7 @@ function auditRepo(repoArg, apply, noCi) {
     if (next !== text) {
       fs.writeFileSync(f, next);
       say('done', `${target}: agent safety rules added or updated.`);
+      checkBack(hasBlock(fs.readFileSync(f, 'utf8'), name) && upsertBlock(fs.readFileSync(f, 'utf8'), readBaseline('agent-rules.md'), name) === fs.readFileSync(f, 'utf8'), target);
     } else say('ok', `${target} has the current agent safety rules.`);
   } else if (withBlock) {
     const text = fs.readFileSync(path.join(root, withBlock), 'utf8');
@@ -441,6 +401,7 @@ function auditRepo(repoArg, apply, noCi) {
     fs.mkdirSync(wfDir, { recursive: true });
     fs.copyFileSync(path.join(baselineDir(), 'github', 'secret-scan.yml'), path.join(wfDir, 'secret-scan.yml'));
     say('done', '.github/workflows/secret-scan.yml added (gitleaks on every push and PR).');
+    checkBack(/gitleaks/i.test(fs.readFileSync(path.join(wfDir, 'secret-scan.yml'), 'utf8')), '.github/workflows/secret-scan.yml');
   } else say('fix', 'CI does not scan for secrets (no gitleaks workflow).');
 
   if (apply) say('info', 'Nothing was committed. Review with "git status" and "git diff", then commit on a branch.');
@@ -554,6 +515,7 @@ export function run(argv, { home = os.homedir(), cwd = process.cwd(), stdin = nu
   let repos = positional;
   if (!repos.length && git(cwd, ['rev-parse', '--show-toplevel']).ok) repos = [cwd];
   for (const r of repos) auditRepo(path.resolve(cwd, r), apply, flags.has('--no-ci'));
+  if (apply && !flags.has('--user') && !repos.length) say('fail', 'Nothing was checked: this folder is not a git repo, and --user was not given.');
   if (!apply && lines.some((l) => l.startsWith('[fix]'))) {
     lines.push('', 'To fix those: node harden.mjs apply --user <repo>. Add --strict for the strict privacy profile.');
   }
