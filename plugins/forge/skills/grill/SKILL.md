@@ -31,7 +31,7 @@ There is always a gap between what the owner means and what an agent hears. With
 
 Summarise in five to ten lines: what will be built, for whom, what is out of scope, how the owner will test it, and open risks. Then decide:
 
-- **Small** (fits comfortably in this session, a handful of files, a two-way door): go to skill `build`.
-- **Big** (many parts, more than one session, or a one-way door): go to skill `spec`. Write the spec, then start fresh.
+- **Default: skill `spec`.** The agreed job becomes a spec with status Draft, next to any other specs from this conversation. The owner approves them together, and one build session (skill `build`) builds the whole queue later. This keeps one talking session and one build session, not one session per job.
+- **Only when it is the one small thing in this conversation** (a handful of files, a two-way door, a clear "done when") and the owner wants it now: skill `build` directly, as a round of one.
 
 Wait for the owner's yes on the summary before either.

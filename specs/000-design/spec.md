@@ -1,6 +1,6 @@
 # forge · designdokument (spec 000)
 
-**Status:** utkast til godkjenning. Ingenting er bygget. Ingenting bygges før eieren har godkjent.
+**Status:** ferdig, flettet til main. Før det: utkast til godkjenning. Ingenting er bygget. Ingenting bygges før eieren har godkjent.
 **Dato:** 18. november 2026. **Skrevet av:** arkitekt-agenten (Claude, Fable 5.2).
 **Navn:** `forge` (besluttet). Navnet står i `plugin.json` og i markedsplass-oppføringen, og ellers ingen steder i kode (se del 2.3).
 **Hvor den bor:** i et nytt GitHub-repo, `Thugney/forge`. `Thugney/project-init` får merket `v2-final`, en henvisning i README og arkiveres (del 8.5). Dette dokumentet flyttes inn i det nye repoet når byggingen starter.

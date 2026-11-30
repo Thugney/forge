@@ -1,0 +1,252 @@
+// Spec-køen: hvilke specer som er utkast, godkjent, bygget eller ferdig, og i hvilken rekkefølge
+// en bygge-runde tar de godkjente. Filene i repoet er sannheten, ikke samtalen.
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** Mappene der specer ligger, i den rekkefølgen de letes i. */
+export const SPEC_DIRS = ['specs', path.join('docs', 'specs')];
+
+/** Statusord på engelsk og norsk. Det første ordet som står i statuslinja, vinner. */
+const STATUS_WORDS = [
+  ['done', /\b(done|ferdig|flettet|merged)\b/],
+  ['built', /\b(built|bygget|bygd)\b/],
+  ['blocked', /\b(blocked|stoppet|blokkert|parkert|parked)\b/],
+  ['approved', /\b(approved|godkjent)\b/],
+  ['draft', /\b(draft|utkast|til godkjenning)\b/],
+];
+
+/** Det som står etter «Før det:» er historikk og teller ikke. «Ikke bygd» er ikke bygd. */
+function cleanStatus(text) {
+  return String(text || '').toLowerCase()
+    .split(/\b(?:før det|before that|tidligere|earlier)\s*:/)[0]
+    .replace(/\b(?:ikke|not|never|aldri|not yet|ikke ennå)\s+(?:\w+\s+)?(?:bygd|bygget|built|godkjent|approved|flettet|merged|ferdig|done)\b/g, ' ');
+}
+
+/** Statusen i en statuslinje. Ukjent tekst er `unknown`, aldri godkjent. */
+export function parseStatus(text) {
+  const t = cleanStatus(text);
+  let best = { status: 'unknown', at: Infinity };
+  for (const [status, re] of STATUS_WORDS) {
+    const m = re.exec(t);
+    if (m && m.index < best.at) best = { status, at: m.index };
+  }
+  return best.status;
+}
+
+/** Alle statusord i linja. Mer enn ett betyr at linja er historikk i prosa og bør ryddes. */
+export function statusKinds(text) {
+  const t = cleanStatus(text);
+  return STATUS_WORDS.filter(([, re]) => re.test(t)).map(([k]) => k);
+}
+
+function headerValue(lines, labels) {
+  const re = new RegExp(`^\\s*[-*]?\\s*\\**(?:${labels.join('|')})\\**\\s*:\\s*\\**\\s*(.*)$`, 'i');
+  for (const line of lines) {
+    const m = re.exec(line);
+    if (m) return m[1].trim();
+  }
+  return null;
+}
+
+/** Nummeret til en spec ut fra mappe- eller filnavnet: `004-checks` gir `004`. */
+function specId(rel) {
+  const parts = rel.split(/[\\/]/);
+  const base = parts[parts.length - 1] === 'spec.md' ? parts[parts.length - 2] : parts[parts.length - 1].replace(/\.md$/i, '');
+  const m = /^(\d+)/.exec(base);
+  const loose = base.replace(/^spec[-_ .]/i, '');
+  return { id: m ? m[1] : loose, name: base };
+}
+
+/** Leser én spec. Bare toppen av fila (før første `## `) gjelder for status, avhengighet og dør. */
+export function readSpec(root, rel) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(root, rel), 'utf8').replace(/^﻿/, '');
+  } catch {
+    return null;
+  }
+  const all = text.split(/\r?\n/);
+  const end = all.findIndex((l, i) => i > 0 && /^##\s/.test(l));
+  const head = end === -1 ? all.slice(0, 40) : all.slice(0, end);
+  const statusText = headerValue(head, ['status']);
+  if (statusText === null) return null;
+  const title = (all.find((l) => /^#\s/.test(l)) || '').replace(/^#\s+/, '').trim();
+  const depText = headerValue(head, ['depends on', 'avhenger av']) || '';
+  const dependsOn = /^(none|ingen|-|—)?\.?$/i.test(depText) ? [] : [...new Set(depText.match(/\d+/g) || [])];
+  const doorText = (headerValue(head, ['door', 'dør']) || '').toLowerCase();
+  const oneWay = /one-way|enveis/.test(doorText);
+  const { id, name } = specId(rel);
+  const status = parseStatus(statusText);
+  // Hva som må ryddes før køen kan stole på fila.
+  const tidy = [];
+  if (status === 'unknown') tidy.push('the status line has no status word');
+  else if (statusKinds(statusText).length > 1) tidy.push(`the status line mixes ${statusKinds(statusText).join(' and ')}; the queue reads it as ${status}`);
+  if ((status === 'draft' || status === 'approved') && headerValue(head, ['depends on', 'avhenger av']) === null) tidy.push('no "Depends on:" line');
+  if ((status === 'draft' || status === 'approved') && headerValue(head, ['door', 'dør']) === null) tidy.push('no "Door:" line');
+  return { id, name, file: rel.split(path.sep).join('/'), title, status, statusText, dependsOn, oneWay, tidy };
+}
+
+/** En spec som ligger løst i `docs/` eller rotmappa, kjennes på navnet: `SPEC-KA-04.md`, `spec_login.md`. */
+const LOOSE_SPEC = /^spec[-_ .].*\.md$/i;
+const LOOSE_DIRS = ['.', 'docs'];
+
+/** Dokumenter som aldri er specer. */
+const NOT_SPECS = new Set(['readme.md', 'agents.md', 'claude.md', 'changelog.md', 'glossary.md', 'design.md', 'product.md', 'security.md', 'contributing.md', 'license.md', 'handoff.md', 'code_of_conduct.md']);
+
+/**
+ * Finner alle specer: `specs/NNN-navn/spec.md`, `specs/*.md`, det samme under `docs/specs/`,
+ * og løse `SPEC-*.md` i `docs/` og rotmappa (der de allerede ligger i eldre prosjekter).
+ */
+export function listSpecs(root) {
+  const found = [];
+  for (const dir of LOOSE_DIRS) {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (!e.isFile() || !LOOSE_SPEC.test(e.name)) continue;
+      const spec = readSpec(root, path.join(dir, e.name));
+      if (spec) found.push(spec);
+    }
+  }
+  for (const dir of SPEC_DIRS) {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      let rel = null;
+      if (e.isDirectory() && fs.existsSync(path.join(root, dir, e.name, 'spec.md'))) rel = path.join(dir, e.name, 'spec.md');
+      else if (e.isFile() && /\.md$/i.test(e.name) && !/^readme\.md$/i.test(e.name)) rel = path.join(dir, e.name);
+      const spec = rel && readSpec(root, rel);
+      if (spec) found.push(spec);
+    }
+  }
+  return found.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }) || a.file.localeCompare(b.file));
+}
+
+const MAX_PARALLEL = 3;
+
+/**
+ * Køen for én bygge-runde. De godkjente specene deles i bølger: alt i en bølge kan bygges samtidig,
+ * fordi det den avhenger av er bygget før eller ligger i en tidligere bølge. En enveisdør bygges alene.
+ * En spec som venter på et utkast, en stoppet spec eller en som mangler, er med under `waiting` med grunnen.
+ */
+export function buildQueue(specs) {
+  const byId = new Map(specs.map((s) => [s.id, s]));
+  const approved = specs.filter((s) => s.status === 'approved');
+  const waiting = [];
+  const placed = new Map();
+  const blockedReason = (s) => {
+    for (const d of s.dependsOn) {
+      const dep = byId.get(d);
+      if (!dep) return `depends on ${d}, which does not exist`;
+      if (dep.status === 'approved' || dep.status === 'built' || dep.status === 'done') continue;
+      return `depends on ${d}, which is ${dep.status}`;
+    }
+    return null;
+  };
+  let open = [];
+  for (const s of approved) {
+    // En rotete topp kan skjule at specen alt er bygget. Den bygges ikke før den er ryddet.
+    const why = s.tidy && s.tidy.length ? 'needs tidying first (skill spec, "tidy")' : blockedReason(s);
+    if (why) waiting.push({ ...s, reason: why });
+    else open.push(s);
+  }
+  // Det som venter på en spec som venter, venter også.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const s of open) {
+      const dep = s.dependsOn.find((d) => waiting.some((w) => w.id === d));
+      if (dep) {
+        waiting.push({ ...s, reason: `depends on ${dep}, which is waiting` });
+        open = open.filter((x) => x !== s);
+        changed = true;
+        break;
+      }
+    }
+  }
+  const waves = [];
+  while (open.length) {
+    const ready = open.filter((s) => s.dependsOn.every((d) => placed.has(d) || byId.get(d)?.status !== 'approved'));
+    if (!ready.length) {
+      for (const s of open) waiting.push({ ...s, reason: 'depends on itself through other specs (a loop)' });
+      break;
+    }
+    // Toveisdører først, høyst tre om gangen, i nummerrekkefølge. En enveisdør går alene, til slutt.
+    const twoWay = ready.filter((s) => !s.oneWay);
+    const wave = twoWay.length ? twoWay.slice(0, MAX_PARALLEL) : [ready[0]];
+    for (const s of wave) placed.set(s.id, waves.length);
+    waves.push(wave);
+    open = open.filter((s) => !wave.includes(s));
+  }
+  return { waves, waiting, counts: countByStatus(specs) };
+}
+
+function countByStatus(specs) {
+  const counts = { draft: 0, approved: 0, built: 0, done: 0, blocked: 0, unknown: 0 };
+  for (const s of specs) counts[s.status] += 1;
+  return counts;
+}
+
+/** Kort tekst for mennesker og for skill `build`. */
+export function formatQueue(specs, queue, candidates = []) {
+  const lines = [];
+  if (!specs.length && !candidates.length) return 'No specs found in specs/, docs/specs/ or as SPEC-*.md (a spec needs a "Status:" line).';
+  lines.push('All specs:');
+  for (const s of specs) lines.push(`  ${s.id.padEnd(5)} ${s.status.padEnd(8)} ${s.title || s.name}  (${s.file})`);
+  lines.push('');
+  if (!queue.waves.length) lines.push('Build round: nothing approved is ready to build.');
+  else {
+    lines.push('Build round (each wave can run at the same time; the next wave starts when the one before is built):');
+    queue.waves.forEach((w, i) => {
+      lines.push(`  Wave ${i + 1}: ${w.map((s) => `${s.id}${s.oneWay ? ' (one-way door, alone, needs the owner\'s yes before merge)' : ''}`).join(', ')}`);
+    });
+  }
+  for (const s of queue.waiting) lines.push(`  Not in this round: ${s.id}, ${s.reason}.`);
+  const messy = specs.filter((s) => s.tidy.length);
+  if (messy.length) {
+    lines.push('');
+    lines.push(`Needs tidying (${messy.length}): check each against the code and git, then give it a clean header with skill spec, "tidy":`);
+    for (const s of messy) lines.push(`  ${s.id}: ${s.tidy.join('; ')}.`);
+  }
+  if (candidates.length) {
+    lines.push('');
+    lines.push(`Outside the queue, maybe specs (${candidates.length}): check each; a spec gets a clean header, anything else stays as it is:`);
+    for (const c of candidates) lines.push(`  ${c.file}: ${c.why}.`);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Dokumenter som kan være specer, men som køen ikke leser: Markdown i rotmappa og `docs/`
+ * med «spec», «design» eller «plan» i navnet, eller med en statuslinje øverst. Bare forslag:
+ * agenten sjekker hver fil, og eieren sier ja før noe flyttes eller får ny topp.
+ */
+export function findCandidates(root, specs = listSpecs(root)) {
+  const inQueue = new Set(specs.map((s) => s.file));
+  const out = [];
+  for (const dir of LOOSE_DIRS) {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (!e.isFile() || !/\.md$/i.test(e.name) || NOT_SPECS.has(e.name.toLowerCase())) continue;
+      const rel = path.join(dir, e.name).split(path.sep).join('/').replace(/^\.\//, '');
+      if (inQueue.has(rel)) continue;
+      const byName = /spec|design|plan/i.test(e.name);
+      const read = readSpec(root, rel);
+      if (!byName && !read) continue;
+      out.push({ file: rel, why: read ? `has a status line (${read.status})` : 'the name says spec, design or plan', status: read ? read.status : 'unknown' });
+    }
+  }
+  return out.sort((a, b) => a.file.localeCompare(b.file));
+}

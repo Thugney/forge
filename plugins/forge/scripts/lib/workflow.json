@@ -237,6 +237,38 @@
       "clean up the codebase"
     ]
   },
+  "round": {
+    "prefix": [
+      "spec-kø",
+      "spec-køen",
+      "bygge-runde",
+      "byggerunde"
+    ],
+    "exact": [],
+    "phrases": [
+      "godkjente specer",
+      "godkjente spekker",
+      "approved specs",
+      "spec queue",
+      "build round",
+      "build the queue",
+      "bygg køen",
+      "bygg alle specene",
+      "bygg alt som er godkjent",
+      "build everything approved",
+      "build all approved",
+      "rydd specene",
+      "rydde specene",
+      "rydd opp i specene",
+      "rydde opp i specene",
+      "organiser specene",
+      "organisere specene",
+      "tidy the specs",
+      "tidy up the specs",
+      "clean up the specs",
+      "sort out the specs"
+    ]
+  },
   "learn": {
     "prefix": [
       "forklar",

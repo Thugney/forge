@@ -1,6 +1,6 @@
 # forge · spec 003: skill `site`, utseendet på det en person ser
 
-**Status:** bestilt og godkjent av eieren i samtale 25. november 2026 («ja, push når det er ferdig»); endelig godkjenning i pull requesten. **Dato:** 25. november 2026. **Bestilt av:** eieren, som delte over 30 referansedesign («elegant og profesjonelt, hver del matcher fargene på siden») og ba om en skill som bygger slike sider, og om UX på samme nivå.
+**Status:** ferdig, flettet til main. Før det: bestilt og godkjent av eieren i samtale 25. november 2026 («ja, push når det er ferdig»); endelig godkjenning i pull requesten. **Dato:** 25. november 2026. **Bestilt av:** eieren, som delte over 30 referansedesign («elegant og profesjonelt, hver del matcher fargene på siden») og ba om en skill som bygger slike sider, og om UX på samme nivå.
 
 ## Mål
 

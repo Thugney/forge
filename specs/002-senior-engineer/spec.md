@@ -1,6 +1,6 @@
 # forge · spec 002: agenten som senioringeniør
 
-**Status:** bygget, til testing hos eieren. **Dato:** 21. november 2026. **Bestilt av:** eieren («gjør det ferdig, hooks, skills og alt, og sørg for at dette er det ene verktøyet jeg trenger, på senior- og enterprise-nivå, fra A til Å»). Plan godkjent av eieren samme dag («Forge: the agent as your senior engineer»).
+**Status:** ferdig, flettet til main. Før det: bygget, til testing hos eieren. **Dato:** 21. november 2026. **Bestilt av:** eieren («gjør det ferdig, hooks, skills og alt, og sørg for at dette er det ene verktøyet jeg trenger, på senior- og enterprise-nivå, fra A til Å»). Plan godkjent av eieren samme dag («Forge: the agent as your senior engineer»).
 
 ## Mål
 

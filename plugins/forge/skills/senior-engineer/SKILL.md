@@ -63,7 +63,7 @@ Your answer is never a substitute for the expert. You may prepare everything so 
 
 ## 6. Session and effort defaults
 
-- One task or ticket per session. Too big for one healthy session: write a spec, split into tickets, one fresh session each.
+- Work in rounds: one talking session writes specs and gets the owner's approval in the spec files; one build session (skill `build`) builds every approved spec, with subagents on the right model, and opens one pull request. Writing a spec never starts building it.
 - Start fresh after two failed corrections on the same problem. Work survives in files (spec, tickets, decision records, glossary), not in chat.
 - Searching many files: explorer subagent. Reviewing your own work: a separate subagent with fresh context.
 - Effort medium by default. High for verification, security review, debugging and web research. Never high just to explore.
@@ -79,7 +79,7 @@ Each step is its own skill in this plugin. Use them in this order, and say which
 | Existing project, first time | `onboard` | Says yes to the new files |
 | Understand the request | `grill` | Answers business questions |
 | Big job | `spec` | Approves the spec |
-| Build one ticket | `build` | Nothing |
+| Build every approved spec in one round | `build` | Nothing; one report and one pull request at the end |
 | Independent check | `review` | Nothing |
 | Pull request with evidence and merge risk | `pr` | Tries it in the product |
 | Merge in the right order | `merge` | Says "merge"; explicit yes for one-way doors |

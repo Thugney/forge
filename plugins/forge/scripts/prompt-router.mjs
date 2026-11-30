@@ -51,6 +51,7 @@ const WORK_LINES = {
   checks: (n) => `Automatiske sjekker: skill \`${n}:checks\` (streng TypeScript uten any, linter der advarsler feiler, raske tester, CI). Slå aldri av en sjekk for å få grønt.`,
   health: (n) => `Helsesjekk: skill \`${n}:health\`. Bare les; høyst tre funn; rett ingenting uten ja.`,
   handoff: (n) => `Overlevering (bare når det gjelder denne agentøkten): skill \`${n}:handoff\`. Vil eieren stoppe, skriv HANDOFF.md. Vil eieren fortsette, les HANDOFF.md og gjør «Next step».`,
+  round: (n) => `Bygge-runde: skill \`${n}:build\` tar alle godkjente specer i én økt (\`scripts/spec-queue.mjs\` viser køen), med subagent og modell per spec, høyst tre side om side, og én pull request. Vil eieren rydde gamle specer: skill \`${n}:spec\` med «tidy» (bevis for status, én tabell, ett ja, ingenting slettes).`,
   learn: (n) => `Eieren vil forstå: skill \`${n}:teach\`. Klarspråk, ett steg om gangen.`,
 };
 
@@ -71,7 +72,7 @@ function buildText(name, tags, controlIds, hasFrameworks, work = []) {
     const add = (t) => lines.push(`${n++}. ${t}`);
     if (work.includes('high-stakes')) add(WORK_LINES['high-stakes'](name));
     if (tags.includes('feature')) {
-      add(`Spec først: ingen kode før eieren har godkjent omfanget. Avklar med skill \`${name}:grill\` (bare forretningsspørsmål); stor jobb via \`${name}:spec\`, liten via \`${name}:build\`.`);
+      add(`Spec først: ingen kode før eieren har godkjent omfanget. Avklar med skill \`${name}:grill\` (bare forretningsspørsmål); skriv den som spec (utkast) med \`${name}:spec\`, og bygg ikke i denne økten; godkjente specer bygges samlet med \`${name}:build\`.`);
     }
     if (gate) {
       add(`Krav: last skill \`${name}:compliance-guard\` i modus gate FØR du skriver spec eller kode.`);

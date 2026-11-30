@@ -1,6 +1,6 @@
 # forge · spec 004: kontrollene fra Eriteach Vert i alle prosjekter (Oxlint, tak, `npm run check`, kontroll før push, CI på pull requests)
 
-**Status:** bestilt og godkjent av eieren i samtale 25. november 2026 («yes to that, and i want you to add it to forge my tools so this applies to all going forward on a worktree on another project new project everywhere»); endelig godkjenning i pull requesten. **Dato:** 25. november 2026. **Kilde:** Eriteach Vert, beslutning `docs/decisions/0008-linter-oxlint.md` (main 42366585).
+**Status:** ferdig, flettet til main. Før det: bestilt og godkjent av eieren i samtale 25. november 2026 («yes to that, and i want you to add it to forge my tools so this applies to all going forward on a worktree on another project new project everywhere»); endelig godkjenning i pull requesten. **Dato:** 25. november 2026. **Kilde:** Eriteach Vert, beslutning `docs/decisions/0008-linter-oxlint.md` (main 42366585).
 
 **For eieren:** Hvert prosjekt får de samme gratis kontrollene som Eriteach Vert nå har: en linter som passer TypeScript-versjonen, et tak for gamle funn og store filer som bare kan gå ned, én rask kommando før hver push, og GitHub-kontroller bare på pull requests så Actions-minuttene ikke brennes. Det koster ingenting, kunden merker ingenting, og alt kan tas bort igjen.
 

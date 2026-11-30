@@ -32,8 +32,9 @@ You can type the command, or just say what you want in your own words (Norwegian
 | A brand-new product | `/forge:start` | Answer ten business questions, say yes to the summary |
 | An existing project, first time | `/forge:onboard` | Say yes to the new files |
 | You want something built or changed | `/forge:grill` | Answer business questions |
-| The job is big | `/forge:spec` | Approve the spec |
-| Build one ticket | `/forge:build` | Nothing |
+| Something to fix or build: each bug, hole or feature becomes a spec in the repo with status Draft. It never starts building | `/forge:spec` | Say which specs are approved; the yes is written in the spec file |
+| Build every approved spec in one session (a build round): Forge picks the model per spec, runs independent specs side by side (up to three), and ends with one report and one pull request. The script `plugins/forge/scripts/spec-queue.mjs` shows the queue | `/forge:build` in a new session | Nothing until the report; a one-way door waits for your yes at merge |
+| After updating Forge, once per project: sort out the specs already spread around the repo. Forge finds them, checks the real status in git and the task list, shows you one table, and writes a clean status line at the top of each after your yes. Nothing is moved or deleted; a spec with an untrusted status is never built | `/forge:spec tidy` | Say yes to the table |
 | Anything a person sees: page, component, style, text | `/forge:ui` (the agent is also reminded the first time a session edits a UI file) | Look at the screenshots; say yes to anything new in the design |
 | A new site, a redesign, or a page that should look like your reference designs | `/forge:site` (runs inside `/forge:ui`: style, real photos, colours taken from the photos, signature details, and product screens such as booking and checkout) | Answer up to five business questions; look at the screenshots; say yes to `DESIGN.md` |
 | Set up or tighten the automatic checks | `/forge:checks` | Say yes to the development tools |
