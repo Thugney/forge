@@ -12,7 +12,7 @@ This session is the **leader**. It plans the round, hands each spec to a subagen
 
 ## 1. Read the queue
 
-1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/spec-queue.mjs"` in the project root (`--json` for the details). It lists every spec with its status and puts the approved ones in **waves**: specs in the same wave do not depend on each other and can be built side by side; the next wave starts when the one before is built; a one-way door goes alone, after the others; a spec that depends on a draft, a blocked spec or a missing one waits.
+1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/spec-queue.mjs"` in the project root (`--json` for the details). It lists every spec with its status and puts the approved ones in **waves**: specs in the same wave do not depend on each other and can be built side by side; the next wave starts when the one before is built; a one-way door goes alone, after the others; a spec that depends on a draft, a blocked spec or a missing one waits. A spec that depends on one that is `Built` but not merged into `main` also waits: building on code that is not on `main` yet is what makes merges crash.
 2. Tidy first: a spec marked `Built` whose pull request is merged into `main` gets `Status: Done`.
 3. Read each approved spec, `GLOSSARY.md`, the relevant decision records and `docs/engineering/standards.md`. Read `HANDOFF.md` if it exists: a round that stopped halfway continues from there, on the same branch.
 4. What to build:
@@ -39,7 +39,7 @@ Then tell the owner in one short message, in plain words, and **start without wa
 
 ## 3. Build, wave by wave
 
-1. Make one branch for the round from an up-to-date `main` (for example `build/YYYY-MM-DD`, or the repo's own branch rule). Never build on `main`.
+1. Make one branch for the round from an up-to-date `main` (`git fetch origin` first; for example `build/YYYY-MM-DD`, or the repo's own branch rule). Never build on `main`. Specs that depend on each other in the same round are built in order on this one branch, so B is built on top of A and they cannot conflict with each other.
 2. **Several specs in a wave (at most three):** start one subagent per spec at the same time, each in its own git worktree (`isolation: "worktree"` in Claude Code) branched from the round branch. **One spec in a wave, or a one-way door:** one subagent, or build it in this session if it is tiny.
 3. Give each subagent a full brief, because it knows only what you write: the spec file path, the steps, the "done when", the repo's checks (`npm ci` first in a new worktree, then the test command and `npm run check`), the rules below, and "report back: what changed, which checks you ran with their real output, what you did not test".
 4. Rules every builder follows:
@@ -61,9 +61,10 @@ Run everything the project has on the round branch and keep the real output: tes
 ## 5. Review and one pull request
 
 1. Skill `review`: a fresh `reviewer` subagent checks the whole round against each spec's "done when", the standards and security. For a round of more than three specs, one reviewer per spec, side by side (they only read). Fix every "must fix" and run the checks again.
-2. Skill `pr`: one pull request for the round, with one section per spec (what changed for the user, proof, door), the specs that were blocked or waited and why, and what was not tested.
-3. Delete `HANDOFF.md` if this round wrote one; it never goes to `main`.
-4. Merge goes through skill `merge`. A one-way door in the round needs the owner's explicit yes there; the rest follows the repo's merge rules.
+2. Just before the pull request: `git fetch origin` and merge `origin/main` into the round branch (never rebase, never force-push), and run the checks again. `main` may have moved while the round ran.
+3. Skill `pr`: one pull request for the round, with one section per spec (what changed for the user, proof, door), the specs that were blocked or waited and why, and what was not tested.
+4. Delete `HANDOFF.md` if this round wrote one; it never goes to `main`.
+5. Merge goes through skill `merge`. A one-way door in the round needs the owner's explicit yes there; the rest follows the repo's merge rules.
 
 ## 6. Report once
 

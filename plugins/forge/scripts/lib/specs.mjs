@@ -146,7 +146,10 @@ export function buildQueue(specs) {
     for (const d of s.dependsOn) {
       const dep = byId.get(d);
       if (!dep) return `depends on ${d}, which does not exist`;
-      if (dep.status === 'approved' || dep.status === 'built' || dep.status === 'done') continue;
+      // Godkjent: bygges før i samme runde, på samme gren. Ferdig: ligger på main.
+      // Bygget men ikke flettet: venter, ellers bygges denne på kode som ikke er på main ennå, og flettingen krasjer.
+      if (dep.status === 'approved' || dep.status === 'done') continue;
+      if (dep.status === 'built') return `depends on ${d}, which is built but not merged into main yet; merge ${d} first`;
       return `depends on ${d}, which is ${dep.status}`;
     }
     return null;

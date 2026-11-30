@@ -23,7 +23,7 @@ All must be true. If one is not, do not merge it; say which point failed in plai
 ## 2. Order, when there are several
 
 1. Read what each one touches (files, database migrations, shared settings).
-2. Merge first what others depend on: database migrations and shared modules before the features that use them. Follow "Depends on" in the specs.
+2. Merge first what others depend on: database migrations and shared modules before the features that use them. Follow "Depends on" in the specs: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/spec-queue.mjs"` and never merge a pull request whose spec depends on a spec that is not `Done` on `main` yet. That one waits; merge the other first, update the waiting branch from `main`, run its checks, then merge it.
 3. Small two-way doors before large ones. One-way doors last, one at a time.
 4. After each merge, update the next branch from `main` (merge `main` into it, or GitHub's "Update branch"; never rebase or force-push) and wait for its checks again. Two pull requests that were each green can break each other.
 5. If two touch the same lines, do not guess: resolve the conflict on the branch, run the checks, and tell the owner what was combined.

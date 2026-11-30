@@ -78,7 +78,7 @@ test('buildQueue: independent specs share a wave (at most three), dependents wai
     s('017', 'approved', ['016']),
   ]);
   const ids = q.waves.map((w) => w.map((x) => x.id));
-  assert.deepEqual(ids, [['002', '003', '004'], ['005', '006', '017'], ['007']]);
+  assert.deepEqual(ids, [['002', '003', '004'], ['005', '006'], ['007']]);
   const why = Object.fromEntries(q.waiting.map((w) => [w.id, w.reason]));
   assert.equal(why['009'], 'depends on 008, which is draft');
   assert.equal(why['010'], 'depends on 009, which is waiting');
@@ -86,7 +86,9 @@ test('buildQueue: independent specs share a wave (at most three), dependents wai
   assert.match(why['012'], /loop/);
   assert.match(why['013'], /loop/);
   assert.equal(why['015'], 'depends on 014, which is blocked');
+  assert.equal(why['017'], 'depends on 016, which is built but not merged into main yet; merge 016 first');
   assert.equal(q.counts.approved, 13);
+  assert.equal(q.waves.flat().length + q.waiting.length, 13);
 });
 
 test('a spec never lands in a wave before the spec it depends on', () => {
@@ -227,4 +229,12 @@ test('session start asks once to tidy messy specs, and the router sends "rydd sp
 test('the spec skill describes tidy: evidence, one table, one yes, nothing moved or deleted', () => {
   const t = fs.readFileSync(path.join(realPluginRoot, 'skills/spec/SKILL.md'), 'utf8');
   for (const want of [/## 5\. Tidy the specs already in a repo/, /real\*\* status from evidence/, /\*\*one table\*\*/, /Nothing changes before their yes/, /\*\*Never delete a file, a branch or text\.\*\*/, /Leave the file where it is/, /`Before that:` \(`Før det:`\)/]) assert.match(t, want);
+});
+
+test('a dependent spec is built on top of its dependency, never on code that is not on main, and merge follows the same order', () => {
+  const r = (rel) => fs.readFileSync(path.join(realPluginRoot, rel), 'utf8');
+  assert.match(r('skills/build/SKILL.md'), /`Built` but not merged into `main` also waits/);
+  assert.match(r('skills/build/SKILL.md'), /so B is built on top of A and they cannot conflict/);
+  assert.match(r('skills/build/SKILL.md'), /merge `origin\/main` into the round branch \(never rebase, never force-push\)/);
+  assert.match(r('skills/merge/SKILL.md'), /never merge a pull request whose spec depends on a spec that is not `Done` on `main` yet/);
 });
