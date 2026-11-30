@@ -17,15 +17,15 @@ const STATUS_WORDS = [
 ];
 
 /**
- * Det som står etter «Før det:» er historikk og teller ikke. Sitater og parenteser er eierens ord
- * eller notater og teller ikke. «Ikke bygd» er ikke bygd.
+ * Det som står etter «Før det:» er historikk og teller ikke. Eierens ord i «sitat» teller ikke.
+ * «Ikke bygd» er ikke bygd. Parenteser og kode teller: der står ofte «bygget» eller «flettet».
  */
 function cleanStatus(text) {
   return String(text || '').toLowerCase()
     .split(/\b(?:før det|before that|tidligere|earlier)\s*:/)[0]
-    .replace(/«[^»]*»|"[^"]*"|“[^”]*”|\([^)]*\)|\[[^\]]*\]|`[^`]*`/g, ' ')
+    .replace(/«[^»]*»|"[^"]*"|“[^”]*”/g, ' ')
     .replace(/\b(?:ikke|not|never|aldri|not yet|ikke ennå)\s+(?:\w+\s+)?(?:bygd|bygget|built|godkjent|approved|flettet|merged|ferdig|done|implemented|implementert)\b/g, ' ')
-    .replace(/[*_]/g, ' ');
+    .replace(/[*_`]/g, ' ');
 }
 
 function firstStatus(text) {
@@ -50,26 +50,40 @@ export function statusKinds(text) {
   return STATUS_WORDS.filter(([, re]) => re.test(t)).map(([k]) => k);
 }
 
+const DATE = String.raw`(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}|\d{1,2}\.\s?[a-zæøå]+\s\d{4})`;
+
+/**
+ * En godkjent spec bygges, så linja må være ren: statusordet, «by owner» eller «av eieren», en dato,
+ * og eierens ord i «sitat». All annen tekst kan skjule at noe alt er bygget, og må ryddes først.
+ */
+export function cleanApproval(text) {
+  const t = cleanStatus(text)
+    .replace(new RegExp(DATE, 'gu'), ' datox ')
+    .replace(/\(\s*\)|\[\s*\]/g, ' ')
+    .replace(/[.,;:—–-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return /^(?:approved|godkjent)(?: (?:by|av) (?:the )?(?:owner|eieren))?(?: (?:on |den )?datox)?$/u.test(t);
+}
+
 /** Nøkkel for å sammenligne nummer: `001`, `1` og `01` er samme spec; `KA-04` og `ka-04` også. */
 export function idKey(id) {
-  const s = String(id).trim().toLowerCase();
+  const s = String(id).trim().toLowerCase().replace(/^#/, '');
   return /^\d+$/.test(s) ? String(Number(s)) : s;
 }
 
-/** «002, 004», «spec 001 (approved 2026-11-01)», «KA-04 og RL-02» blir en liste med nummer. */
+/**
+ * «002, 004», «#3», «003/004», «spec 4 og KA-04» blir en liste med nummer. Kan ikke hele linja
+ * leses (fritekst, parenteser), er `ok` false: specen må ryddes før den bygges, så ingen avhengighet blir borte.
+ */
 export function parseDepends(text) {
-  const t = String(text || '')
-    .replace(/«[^»]*»|"[^"]*"|“[^”]*”|\([^)]*\)|\[[^\]]*\]/g, ' ')
-    .replace(/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\.\d{1,2}\.\d{2,4}\b/g, ' ')
-    .replace(/[*_`]/g, ' ')
-    .trim();
-  if (/^(none|ingen|nothing|-|—)?\.?$/i.test(t)) return [];
-  const out = [];
-  for (const part of t.split(/[,;]|\s+(?:and|og|&)\s+/i)) {
-    const m = /^(?:specs?\s+|spec-)?([a-z0-9][a-z0-9-]*)/i.exec(part.trim());
-    if (m && /\d/.test(m[1])) out.push(m[1]);
-  }
-  return [...new Set(out)];
+  const t = String(text || '').replace(/[*_`]/g, ' ').trim();
+  if (/^(none|ingen|nothing|ingenting|-|—)?\.?$/i.test(t)) return { ids: [], ok: true };
+  const ids = [];
+  const rest = t.replace(/#?\b([a-z]{0,8}-?\d+[a-z0-9-]*)\b/gi, (m, id) => {
+    ids.push(id);
+    return ' ';
+  });
+  const ok = ids.length > 0 && /^(?:[\s,;/+&]|\b(?:and|og|spec|specs)\b)*$/i.test(rest);
+  return { ids: [...new Set(ids)], ok };
 }
 
 function headerValue(lines, labels) {
@@ -105,7 +119,9 @@ export function readSpec(root, rel) {
   const statusText = headerValue(head, ['status']);
   if (statusText === null) return null;
   const title = (all.find((l) => /^#\s/.test(l)) || '').replace(/^#\s+/, '').trim();
-  const dependsOn = parseDepends(headerValue(head, ['depends on', 'avhenger av']) || '');
+  const depLine = headerValue(head, ['depends on', 'avhenger av']);
+  const deps = parseDepends(depLine || '');
+  const dependsOn = deps.ids;
   const doorText = (headerValue(head, ['door', 'dør']) || '').toLowerCase();
   const oneWay = /one-way|enveis/.test(doorText);
   const { id, name } = specId(rel);
@@ -116,7 +132,9 @@ export function readSpec(root, rel) {
   if (status === 'unknown') tidy.push('the status line has no status word');
   else if (!first.atStart) tidy.push(`the status line does not start with its status word; the queue reads it as ${status}`);
   else if (statusKinds(statusText).length > 1) tidy.push(`the status line mixes ${statusKinds(statusText).join(' and ')}; the queue reads it as ${status}`);
-  if ((status === 'draft' || status === 'approved') && headerValue(head, ['depends on', 'avhenger av']) === null) tidy.push('no "Depends on:" line');
+  if (status === 'approved' && !tidy.length && !cleanApproval(statusText)) tidy.push('the approved line has more than the status, the owner, a date and the owner\'s «words»; extra notes can hide that it is built');
+  if ((status === 'draft' || status === 'approved') && depLine === null) tidy.push('no "Depends on:" line');
+  else if (depLine !== null && !deps.ok) tidy.push(`the "Depends on:" line cannot be read safely (${depLine.slice(0, 60)}); write only spec numbers, or none`);
   if ((status === 'draft' || status === 'approved') && headerValue(head, ['door', 'dør']) === null) tidy.push('no "Door:" line');
   return { id, name, file: rel.split(path.sep).join('/'), title, status, statusText, dependsOn, oneWay, tidy };
 }

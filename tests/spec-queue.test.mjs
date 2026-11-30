@@ -249,7 +249,13 @@ test('review findings: words beyond the five statuses, quoted owner words, loose
       'specs/004-d/spec.md': sp('Approved by owner 2026-12-01 («ja, ferdig snakka, bygg det»)'),
       'specs/005-e/spec.md': sp('Built (round build/2026-11-30). Before that: Approved by owner 2026-11-29'),
       'specs/006-f/spec.md': sp('Del A og del B godkjent av eieren 26.11.2026'),
-      'specs/007-g/spec.md': sp('Approved by owner 2026-12-01', 'spec 4 (approved 2026-11-01)'),
+      'specs/007-g/spec.md': sp('Approved by owner 2026-12-01', 'spec 4'),
+      'specs/008-h/spec.md': sp('Approved by owner 2026-12-01', 'spec 4 (approved 2026-11-01)'),
+      'specs/009-i/spec.md': sp('Approved (built 30.11 on branch x, merged)'),
+      'specs/010-j/spec.md': sp('Approved by owner 2026-12-01 «ja» — se PR #4 (ferdig)'),
+      'specs/011-k/spec.md': sp('Approved by owner 2026-12-01. Live in production since PR #9.'),
+      'specs/013-m/spec.md': sp('Approved by owner 2026-12-01', 'after 004'),
+      'specs/014-n/spec.md': sp('Godkjent av eieren 30. november 2026', '#4 + 007/009'),
       'specs/012-l/spec.md': sp('Approved by owner 2026-12-01'),
       'docs/specs/012-dup.md': sp('Done'),
       'specs/020-x/spec.md': '# X\nStatus: Approved by owner 2026-12-01\nDepends on: none\n\nSome text.\n\n\n\n\n\n\n\n\nDoor: one-way\n',
@@ -264,6 +270,11 @@ test('review findings: words beyond the five statuses, quoted owner words, loose
   assert.deepEqual(byFile['specs/005-e/spec.md'].tidy, []);
   assert.match(byFile['specs/006-f/spec.md'].tidy.join(' '), /does not start with its status word/);
   assert.deepEqual(byFile['specs/007-g/spec.md'].dependsOn, ['4']);
+  assert.match(byFile['specs/008-h/spec.md'].tidy.join(' '), /cannot be read safely/);
+  for (const f of ['009-i', '010-j', '011-k']) assert.match(byFile[`specs/${f}/spec.md`].tidy.join(' '), /mixes|more than the status/, f);
+  assert.match(byFile['specs/013-m/spec.md'].tidy.join(' '), /cannot be read safely/);
+  assert.deepEqual(byFile['specs/014-n/spec.md'].dependsOn, ['4', '007', '009']);
+  assert.deepEqual(byFile['specs/014-n/spec.md'].tidy, []);
   assert.match(byFile['specs/012-l/spec.md'].tidy.join(' '), /same number 012/);
   assert.match(byFile['docs/specs/012-dup.md'].tidy.join(' '), /same number 012/);
   assert.equal(byFile['specs/020-x/spec.md'].oneWay, false, 'a Door line far down in a file without ## is not the header');
@@ -271,5 +282,6 @@ test('review findings: words beyond the five statuses, quoted owner words, loose
   const q = specs.buildQueue(Object.values(byFile));
   const inRound = q.waves.flat().map((x) => x.id).sort();
   assert.deepEqual(inRound, ['004', '007'], 'only clean approved specs are built, and 007 finds 004 through "spec 4"');
+  assert.match(q.waiting.find((w) => w.id === '014').reason, /depends on 009/);
   assert.ok(q.waves.findIndex((w) => w.some((x) => x.id === '007')) > q.waves.findIndex((w) => w.some((x) => x.id === '004')));
 });

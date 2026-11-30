@@ -23,7 +23,7 @@ The first lines are the header. Forge reads them to build the queue, so keep the
 # <Title in the owner's words>
 In plain words: two or three sentences the owner can check.
 Status: Draft
-Depends on: none            (or the numbers of specs that must be built first: 003, 004)
+Depends on: none            (or only the numbers of specs that must be built first: 003, 004)
 Door: two-way               (or one-way: needs the owner's yes before merge)
 
 ## Why            the problem and who has it
@@ -60,7 +60,7 @@ Follow the repo's existing task list if it has one (for example a shared task fi
 
 Show the owner each spec in plain words: what changes for the user, what it costs, which doors are one-way, which need an expert. Ask once for all specs together: "Which of these do you want in the next build round?"
 
-- The owner says yes to a spec: set `Status: Approved by owner YYYY-MM-DD` in the file, with their words in «quotes» or brackets if they gave a short reason (the queue ignores quoted text). Keep any older status text after `Before that:`. Commit the spec files on a branch (or on `main` if the repo works that way; specs are documents, not code).
+- The owner says yes to a spec: set `Status: Approved by owner YYYY-MM-DD` in the file, with their words in «quotes» if they gave a short reason. Nothing else on that line: the queue holds back an approved spec whose line has other notes, because a note like "merged" can hide that it is already built. Older status text goes after `Before that:`. Commit the spec files on a branch (or on `main` if the repo works that way; specs are documents, not code).
 - No answer, or "later": leave it `Draft`. It stays in the queue and does not get built.
 - A "should we?" is a question, not a yes.
 
