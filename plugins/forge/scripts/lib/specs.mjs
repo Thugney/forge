@@ -8,35 +8,68 @@ export const SPEC_DIRS = ['specs', path.join('docs', 'specs')];
 
 /** Statusord på engelsk og norsk. Det første ordet som står i statuslinja, vinner. */
 const STATUS_WORDS = [
-  ['done', /\b(done|ferdig|flettet|merged)\b/],
-  ['built', /\b(built|bygget|bygd)\b/],
-  ['blocked', /\b(blocked|stoppet|blokkert|parkert|parked)\b/],
+  ['done', /\b(done|ferdig|flettet|merged|completed|fullført|deployed|shipped|released)\b/],
+  ['built', /\b(built|bygget|bygd|implemented|implementert|levert)\b/],
+  ['active', /\b(in progress|pågår|wip|under arbeid)\b/],
+  ['blocked', /\b(blocked|stoppet|blokkert|parkert|parked|rejected|avvist|on hold)\b/],
   ['approved', /\b(approved|godkjent)\b/],
   ['draft', /\b(draft|utkast|til godkjenning)\b/],
 ];
 
-/** Det som står etter «Før det:» er historikk og teller ikke. «Ikke bygd» er ikke bygd. */
+/**
+ * Det som står etter «Før det:» er historikk og teller ikke. Sitater og parenteser er eierens ord
+ * eller notater og teller ikke. «Ikke bygd» er ikke bygd.
+ */
 function cleanStatus(text) {
   return String(text || '').toLowerCase()
     .split(/\b(?:før det|before that|tidligere|earlier)\s*:/)[0]
-    .replace(/\b(?:ikke|not|never|aldri|not yet|ikke ennå)\s+(?:\w+\s+)?(?:bygd|bygget|built|godkjent|approved|flettet|merged|ferdig|done)\b/g, ' ');
+    .replace(/«[^»]*»|"[^"]*"|“[^”]*”|\([^)]*\)|\[[^\]]*\]|`[^`]*`/g, ' ')
+    .replace(/\b(?:ikke|not|never|aldri|not yet|ikke ennå)\s+(?:\w+\s+)?(?:bygd|bygget|built|godkjent|approved|flettet|merged|ferdig|done|implemented|implementert)\b/g, ' ')
+    .replace(/[*_]/g, ' ');
 }
 
-/** Statusen i en statuslinje. Ukjent tekst er `unknown`, aldri godkjent. */
-export function parseStatus(text) {
+function firstStatus(text) {
   const t = cleanStatus(text);
   let best = { status: 'unknown', at: Infinity };
   for (const [status, re] of STATUS_WORDS) {
     const m = re.exec(t);
     if (m && m.index < best.at) best = { status, at: m.index };
   }
-  return best.status;
+  const lead = t.search(/[\p{L}\p{N}]/u);
+  return { ...best, atStart: best.at === lead };
+}
+
+/** Statusen i en statuslinje. Ukjent tekst er `unknown`, aldri godkjent. */
+export function parseStatus(text) {
+  return firstStatus(text).status;
 }
 
 /** Alle statusord i linja. Mer enn ett betyr at linja er historikk i prosa og bør ryddes. */
 export function statusKinds(text) {
   const t = cleanStatus(text);
   return STATUS_WORDS.filter(([, re]) => re.test(t)).map(([k]) => k);
+}
+
+/** Nøkkel for å sammenligne nummer: `001`, `1` og `01` er samme spec; `KA-04` og `ka-04` også. */
+export function idKey(id) {
+  const s = String(id).trim().toLowerCase();
+  return /^\d+$/.test(s) ? String(Number(s)) : s;
+}
+
+/** «002, 004», «spec 001 (approved 2026-11-01)», «KA-04 og RL-02» blir en liste med nummer. */
+export function parseDepends(text) {
+  const t = String(text || '')
+    .replace(/«[^»]*»|"[^"]*"|“[^”]*”|\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\.\d{1,2}\.\d{2,4}\b/g, ' ')
+    .replace(/[*_`]/g, ' ')
+    .trim();
+  if (/^(none|ingen|nothing|-|—)?\.?$/i.test(t)) return [];
+  const out = [];
+  for (const part of t.split(/[,;]|\s+(?:and|og|&)\s+/i)) {
+    const m = /^(?:specs?\s+|spec-)?([a-z0-9][a-z0-9-]*)/i.exec(part.trim());
+    if (m && /\d/.test(m[1])) out.push(m[1]);
+  }
+  return [...new Set(out)];
 }
 
 function headerValue(lines, labels) {
@@ -67,19 +100,21 @@ export function readSpec(root, rel) {
   }
   const all = text.split(/\r?\n/);
   const end = all.findIndex((l, i) => i > 0 && /^##\s/.test(l));
-  const head = end === -1 ? all.slice(0, 40) : all.slice(0, end);
+  // Uten `## ` gjelder bare de første linjene, så en «Door:» lenger ned i teksten ikke leses som toppen.
+  const head = end === -1 ? all.slice(0, 12) : all.slice(0, Math.min(end, 40));
   const statusText = headerValue(head, ['status']);
   if (statusText === null) return null;
   const title = (all.find((l) => /^#\s/.test(l)) || '').replace(/^#\s+/, '').trim();
-  const depText = headerValue(head, ['depends on', 'avhenger av']) || '';
-  const dependsOn = /^(none|ingen|-|—)?\.?$/i.test(depText) ? [] : [...new Set(depText.match(/\d+/g) || [])];
+  const dependsOn = parseDepends(headerValue(head, ['depends on', 'avhenger av']) || '');
   const doorText = (headerValue(head, ['door', 'dør']) || '').toLowerCase();
   const oneWay = /one-way|enveis/.test(doorText);
   const { id, name } = specId(rel);
-  const status = parseStatus(statusText);
+  const first = firstStatus(statusText);
+  const status = first.status;
   // Hva som må ryddes før køen kan stole på fila.
   const tidy = [];
   if (status === 'unknown') tidy.push('the status line has no status word');
+  else if (!first.atStart) tidy.push(`the status line does not start with its status word; the queue reads it as ${status}`);
   else if (statusKinds(statusText).length > 1) tidy.push(`the status line mixes ${statusKinds(statusText).join(' and ')}; the queue reads it as ${status}`);
   if ((status === 'draft' || status === 'approved') && headerValue(head, ['depends on', 'avhenger av']) === null) tidy.push('no "Depends on:" line');
   if ((status === 'draft' || status === 'approved') && headerValue(head, ['door', 'dør']) === null) tidy.push('no "Door:" line');
@@ -127,6 +162,10 @@ export function listSpecs(root) {
       if (spec) found.push(spec);
     }
   }
+  // To specer med samme nummer: avhengigheter kan peke på feil fil. Begge må ryddes.
+  const seen = new Map();
+  for (const sp of found) seen.set(idKey(sp.id), (seen.get(idKey(sp.id)) || 0) + 1);
+  for (const sp of found) if (seen.get(idKey(sp.id)) > 1) sp.tidy.push(`another spec has the same number ${sp.id}`);
   return found.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }) || a.file.localeCompare(b.file));
 }
 
@@ -138,13 +177,13 @@ const MAX_PARALLEL = 3;
  * En spec som venter på et utkast, en stoppet spec eller en som mangler, er med under `waiting` med grunnen.
  */
 export function buildQueue(specs) {
-  const byId = new Map(specs.map((s) => [s.id, s]));
+  const byId = new Map(specs.map((s) => [idKey(s.id), s]));
   const approved = specs.filter((s) => s.status === 'approved');
   const waiting = [];
   const placed = new Map();
   const blockedReason = (s) => {
     for (const d of s.dependsOn) {
-      const dep = byId.get(d);
+      const dep = byId.get(idKey(d));
       if (!dep) return `depends on ${d}, which does not exist`;
       // Godkjent: bygges før i samme runde, på samme gren. Ferdig: ligger på main.
       // Bygget men ikke flettet: venter, ellers bygges denne på kode som ikke er på main ennå, og flettingen krasjer.
@@ -165,7 +204,7 @@ export function buildQueue(specs) {
   for (let changed = true; changed;) {
     changed = false;
     for (const s of open) {
-      const dep = s.dependsOn.find((d) => waiting.some((w) => w.id === d));
+      const dep = s.dependsOn.find((d) => waiting.some((w) => idKey(w.id) === idKey(d)));
       if (dep) {
         waiting.push({ ...s, reason: `depends on ${dep}, which is waiting` });
         open = open.filter((x) => x !== s);
@@ -176,7 +215,7 @@ export function buildQueue(specs) {
   }
   const waves = [];
   while (open.length) {
-    const ready = open.filter((s) => s.dependsOn.every((d) => placed.has(d) || byId.get(d)?.status !== 'approved'));
+    const ready = open.filter((s) => s.dependsOn.every((d) => placed.has(idKey(d)) || byId.get(idKey(d))?.status !== 'approved'));
     if (!ready.length) {
       for (const s of open) waiting.push({ ...s, reason: 'depends on itself through other specs (a loop)' });
       break;
@@ -184,7 +223,7 @@ export function buildQueue(specs) {
     // Toveisdører først, høyst tre om gangen, i nummerrekkefølge. En enveisdør går alene, til slutt.
     const twoWay = ready.filter((s) => !s.oneWay);
     const wave = twoWay.length ? twoWay.slice(0, MAX_PARALLEL) : [ready[0]];
-    for (const s of wave) placed.set(s.id, waves.length);
+    for (const s of wave) placed.set(idKey(s.id), waves.length);
     waves.push(wave);
     open = open.filter((s) => !wave.includes(s));
   }
@@ -192,7 +231,7 @@ export function buildQueue(specs) {
 }
 
 function countByStatus(specs) {
-  const counts = { draft: 0, approved: 0, built: 0, done: 0, blocked: 0, unknown: 0 };
+  const counts = { draft: 0, approved: 0, active: 0, built: 0, done: 0, blocked: 0, unknown: 0 };
   for (const s of specs) counts[s.status] += 1;
   return counts;
 }

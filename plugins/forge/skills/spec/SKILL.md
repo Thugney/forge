@@ -60,7 +60,7 @@ Follow the repo's existing task list if it has one (for example a shared task fi
 
 Show the owner each spec in plain words: what changes for the user, what it costs, which doors are one-way, which need an expert. Ask once for all specs together: "Which of these do you want in the next build round?"
 
-- The owner says yes to a spec: set `Status: Approved by owner YYYY-MM-DD` in the file, with their words in brackets if they gave a short reason. Commit the spec files on a branch (or on `main` if the repo works that way; specs are documents, not code).
+- The owner says yes to a spec: set `Status: Approved by owner YYYY-MM-DD` in the file, with their words in «quotes» or brackets if they gave a short reason (the queue ignores quoted text). Keep any older status text after `Before that:`. Commit the spec files on a branch (or on `main` if the repo works that way; specs are documents, not code).
 - No answer, or "later": leave it `Draft`. It stays in the queue and does not get built.
 - A "should we?" is a question, not a yes.
 
@@ -76,7 +76,7 @@ Then stop. Do not start the build in this session.
 
 Projects that used Forge before rounds have specs spread around with their status written as history in prose ("Approved 24.11. Built on branch ka-04."). The queue does not trust those: a spec that needs tidying is never built. Run this once per project after updating Forge, and again when the queue script reports something to tidy.
 
-1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/spec-queue.mjs"`. It lists the specs it reads (in `specs/`, `docs/specs/`, and loose `SPEC-*.md` files in `docs/` or the root), what needs tidying in each, and other documents that may be specs ("Outside the queue").
+1. First make sure the project's agent rules are the current ones (rule 16 describes rounds): `node "${CLAUDE_PLUGIN_ROOT}/scripts/health.mjs"` says when they are stale, and skill `harden` refreshes them with the owner's yes. Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/spec-queue.mjs"`. It lists the specs it reads (in `specs/`, `docs/specs/`, and loose `SPEC-*.md` files in `docs/` or the root), what needs tidying in each, and other documents that may be specs ("Outside the queue").
 2. For each one, find the **real** status from evidence, not from the old text: the repo's task list (for example `docs/OPPGAVER.md`), `git log --oneline --grep <id>`, whether its branch is merged into `main` (`git branch -r --merged origin/main`), merged pull requests, and the code itself. Hand this to an `explorer` subagent (haiku) when there are many. Write down the proof for each.
 3. Decide per document:
    - **A spec** (something to build, with a "done when"): it gets a clean header. Merged: `Done`. Built but not merged: `Built`. Approved by the owner and not built: `Approved by owner <date>` (the date and words from the old text). Partly built: split the rest into a new spec, or keep it `Approved` and tick the steps that are done. Parked or stopped: `Blocked` with the reason. Unsure: `Draft`, and say so.

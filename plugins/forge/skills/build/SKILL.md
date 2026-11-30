@@ -35,7 +35,7 @@ For each spec pick the model with skill `model-router` (Anthropic's guide, appli
 
 Always set the model explicitly when you start a subagent. You cannot change this session's own model; if it is clearly wrong for leading the round, say so once (`/model opus`).
 
-Then tell the owner in one short message, in plain words, and **start without waiting**: which specs are in the round, the waves, which model builds each and why in a few words, and anything that will stop for their yes (a one-way door at merge). Example: "Round: 007 and 008 now, side by side (Sonnet, small fixes), then 009 (Opus, touches login, needs your yes before merge). 010 waits for 006, which is still a draft."
+Then tell the owner in one short message, in plain words, and **start without waiting**: which specs are in the round, the waves, which model builds each and why in a few words, and anything that will stop for their yes. A one-way door spec gets **its own pull request**, built last on top of the round branch, so its yes at merge does not hold back the rest. Example: "Round: 007 and 008 now, side by side (Sonnet, small fixes), then 009 (Opus, touches login, needs your yes before merge). 010 waits for 006, which is still a draft."
 
 ## 3. Build, wave by wave
 
@@ -50,7 +50,7 @@ Then tell the owner in one short message, in plain words, and **start without wa
    - Never weaken a check to get green: no skipped tests, no `any`, no disabled lint rules, no `--no-verify`. If the project has no linter, type check, tests or CI yet, say so and propose skill `checks`.
    - UI: rule 20 and skill `ui` (screenshots at 390 px and desktop, every state, keyboard, right-to-left where the product has it).
 5. When a subagent reports back, the leader checks it, not trusts it: read the diff, merge its branch into the round branch, run the tests and `npm run check` there, and keep the real output. Specs in one wave can still touch the same file: if a merge conflicts, resolve it in the round branch and run the checks again, or build that spec again on top.
-6. Set the spec's status to `Built` (with the date and the round branch), tick its steps, and commit: one commit per spec on the round branch.
+6. Set the spec's status line to `Status: Built (<date>, round branch <name>). Before that: <the old status text>`, tick its steps, and commit: one commit per spec on the round branch. If the repo has its own task list (for example `docs/OPPGAVER.md`), update the spec's rows there the same way, and mark them in progress with your name and date when you start, as the repo's rules say; never take a task someone else marked in progress in the last two days.
 7. A spec fails: run its subagent again one model up (sonnet to opus, opus to fable) with what went wrong. Fails twice: set `Status: Blocked` with the reason in one line, keep the work out of the round branch, and go on with the specs that do not depend on it. Never hold the whole round for one spec.
 8. Next wave starts from the updated round branch.
 
@@ -62,7 +62,7 @@ Run everything the project has on the round branch and keep the real output: tes
 
 1. Skill `review`: a fresh `reviewer` subagent checks the whole round against each spec's "done when", the standards and security. For a round of more than three specs, one reviewer per spec, side by side (they only read). Fix every "must fix" and run the checks again.
 2. Just before the pull request: `git fetch origin` and merge `origin/main` into the round branch (never rebase, never force-push), and run the checks again. `main` may have moved while the round ran.
-3. Skill `pr`: one pull request for the round, with one section per spec (what changed for the user, proof, door), the specs that were blocked or waited and why, and what was not tested.
+3. Skill `pr`: one pull request for the two-way specs of the round, with one section per spec (what changed for the user, proof, door), the specs that were blocked or waited and why, and what was not tested.
 4. Delete `HANDOFF.md` if this round wrote one; it never goes to `main`.
 5. Merge goes through skill `merge`. A one-way door in the round needs the owner's explicit yes there; the rest follows the repo's merge rules.
 

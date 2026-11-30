@@ -72,7 +72,7 @@ function buildText(name, tags, controlIds, hasFrameworks, work = []) {
     const add = (t) => lines.push(`${n++}. ${t}`);
     if (work.includes('high-stakes')) add(WORK_LINES['high-stakes'](name));
     if (tags.includes('feature')) {
-      add(`Spec først: ingen kode før eieren har godkjent omfanget. Avklar med skill \`${name}:grill\` (bare forretningsspørsmål); skriv den som spec (utkast) med \`${name}:spec\`, og bygg ikke i denne økten; godkjente specer bygges samlet med \`${name}:build\`.`);
+      add(`Spec først: ingen kode før eieren har godkjent omfanget. Avklar med skill \`${name}:grill\` (bare forretningsspørsmål); skriv den som spec (utkast) med \`${name}:spec\`, og bygg ikke i denne økten (unntak: én liten ting eieren ber om å få bygget nå); godkjente specer bygges samlet med \`${name}:build\`.`);
     }
     if (gate) {
       add(`Krav: last skill \`${name}:compliance-guard\` i modus gate FØR du skriver spec eller kode.`);

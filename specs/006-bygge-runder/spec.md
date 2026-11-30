@@ -1,7 +1,7 @@
 # forge · spec 006: én samtale og én bygge-økt per runde, ikke én økt per spec
 
 In plain words: Feil, hull og nye funksjoner blir specer i repoet med status. `/forge:spec` bygger aldri selv. Eieren godkjenner specene i samtalen, og én økt med `/forge:build` bygger alle godkjente, med riktig modell per spec og opptil tre side om side, og gir én rapport og én pull request.
-Status: Built (gren claude/project-thread-reotpk, 30. november 2026). Godkjent av eieren i samtale 30. november 2026 («Oppdatere forgen, så tester vi dette her»; og: «én overordnet økt med undersesjoner … route-modell basert på tasken … 2 agenter, 3 agenter jobber samtidig»).
+Status: Built (gren claude/project-thread-reotpk, 30. november 2026). Før det: godkjent av eieren i samtale 30. november 2026 («Oppdatere forgen, så tester vi dette her»; og: «én overordnet økt med undersesjoner … route-modell basert på tasken … 2 agenter, 3 agenter jobber samtidig»).
 Depends on: none
 Door: two-way
 

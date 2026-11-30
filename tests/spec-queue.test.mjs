@@ -160,7 +160,7 @@ test('the skills, rule 16 and the README describe rounds: spec never builds, bui
   assert.match(specSkill, /scripts\/spec-queue\.mjs/);
   assert.doesNotMatch(specSkill, /fresh session per ticket/);
   const build = r('skills/build/SKILL.md');
-  for (const want of [/scripts\/spec-queue\.mjs/, /`sonnet`/, /`opus`/, /`fable` for the plan only/, /`haiku`, never for writing code/, /at most three/, /isolation: "worktree"/, /Status: Blocked/, /one pull request for the round/, /Do not ask for it again/]) {
+  for (const want of [/scripts\/spec-queue\.mjs/, /`sonnet`/, /`opus`/, /`fable` for the plan only/, /`haiku`, never for writing code/, /at most three/, /isolation: "worktree"/, /Status: Blocked/, /one pull request for the two-way specs of the round/, /its own pull request\*\*, built last/, /Do not ask for it again/]) {
     assert.match(build, want);
   }
   assert.doesNotMatch(build, /One task or ticket per session/);
@@ -237,4 +237,39 @@ test('a dependent spec is built on top of its dependency, never on code that is 
   assert.match(r('skills/build/SKILL.md'), /so B is built on top of A and they cannot conflict/);
   assert.match(r('skills/build/SKILL.md'), /merge `origin\/main` into the round branch \(never rebase, never force-push\)/);
   assert.match(r('skills/merge/SKILL.md'), /never merge a pull request whose spec depends on a spec that is not `Done` on `main` yet/);
+});
+
+test('review findings: words beyond the five statuses, quoted owner words, loose dependency numbers, duplicates', () => {
+  const sp = (status, deps = 'none') => `# T\nStatus: ${status}\nDepends on: ${deps}\nDoor: two-way\n\n## Why\n`;
+  const dir = makeRepo({
+    files: {
+      'specs/001-a/spec.md': sp('Approved — implemented in PR #12, shipped'),
+      'specs/002-b/spec.md': sp('Godkjent. Pågår (Codex 29.11)'),
+      'specs/003-c/spec.md': sp('Rejected by owner (was approved earlier)'),
+      'specs/004-d/spec.md': sp('Approved by owner 2026-12-01 («ja, ferdig snakka, bygg det»)'),
+      'specs/005-e/spec.md': sp('Built (round build/2026-11-30). Before that: Approved by owner 2026-11-29'),
+      'specs/006-f/spec.md': sp('Del A og del B godkjent av eieren 26.11.2026'),
+      'specs/007-g/spec.md': sp('Approved by owner 2026-12-01', 'spec 4 (approved 2026-11-01)'),
+      'specs/012-l/spec.md': sp('Approved by owner 2026-12-01'),
+      'docs/specs/012-dup.md': sp('Done'),
+      'specs/020-x/spec.md': '# X\nStatus: Approved by owner 2026-12-01\nDepends on: none\n\nSome text.\n\n\n\n\n\n\n\n\nDoor: one-way\n',
+    },
+  });
+  const byFile = Object.fromEntries(specs.listSpecs(dir).map((x) => [x.file, x]));
+  assert.ok(byFile['specs/001-a/spec.md'].tidy.length, 'approved + implemented/shipped is flagged');
+  assert.ok(byFile['specs/002-b/spec.md'].tidy.length, 'approved + in progress is flagged');
+  assert.equal(byFile['specs/003-c/spec.md'].status, 'blocked');
+  assert.deepEqual(byFile['specs/004-d/spec.md'].tidy, [], 'quoted owner words do not count');
+  assert.equal(byFile['specs/004-d/spec.md'].status, 'approved');
+  assert.deepEqual(byFile['specs/005-e/spec.md'].tidy, []);
+  assert.match(byFile['specs/006-f/spec.md'].tidy.join(' '), /does not start with its status word/);
+  assert.deepEqual(byFile['specs/007-g/spec.md'].dependsOn, ['4']);
+  assert.match(byFile['specs/012-l/spec.md'].tidy.join(' '), /same number 012/);
+  assert.match(byFile['docs/specs/012-dup.md'].tidy.join(' '), /same number 012/);
+  assert.equal(byFile['specs/020-x/spec.md'].oneWay, false, 'a Door line far down in a file without ## is not the header');
+  assert.match(byFile['specs/020-x/spec.md'].tidy.join(' '), /no "Door:" line/);
+  const q = specs.buildQueue(Object.values(byFile));
+  const inRound = q.waves.flat().map((x) => x.id).sort();
+  assert.deepEqual(inRound, ['004', '007'], 'only clean approved specs are built, and 007 finds 004 through "spec 4"');
+  assert.ok(q.waves.findIndex((w) => w.some((x) => x.id === '007')) > q.waves.findIndex((w) => w.some((x) => x.id === '004')));
 });
