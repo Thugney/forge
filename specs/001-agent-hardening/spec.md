@@ -1,6 +1,6 @@
 # forge · spec 001: trygg standard for agentene
 
-**Status:** til godkjenning i pull requesten. **Dato:** 21. november 2026. **Bestilt av:** eieren («hjelp meg å være trygg, slå av det jeg ikke har sagt ja til, og la agentene jobbe likt og trygt hver gang»).
+**Status:** ferdig, flettet til main. Før det: til godkjenning i pull requesten. **Dato:** 21. november 2026. **Bestilt av:** eieren («hjelp meg å være trygg, slå av det jeg ikke har sagt ja til, og la agentene jobbe likt og trygt hver gang»).
 
 ## Mål
 
